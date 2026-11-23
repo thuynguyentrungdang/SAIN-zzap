@@ -1,5 +1,6 @@
 using EFT;
 using EFT.Interactive;
+using SAIN.Preset.Shared.GlobalSettings;
 using UnityEngine;
 
 namespace SAIN.SAINComponent.Classes.Mover;
@@ -95,6 +96,10 @@ public static class DoorLeafCheck
         if (door == null || door.transform.parent == null)
         {
             return false;
+        }
+        if (GlobalSettingsClass.Instance?.General?.Doors?.SwingPathCheck == false)
+        {
+            return true;
         }
         var panels = door.CollisionColliders;
         if (panels == null || panels.Count > 16)

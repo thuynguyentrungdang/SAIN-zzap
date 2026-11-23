@@ -25,6 +25,13 @@ public class DoorSettings : SAINSettingsBase<DoorSettings>, ISAINSettings
     public bool InvertDoors = true;
 
     [DataMember]
+    [Name("Check Door Swing Path")]
+    [Description(
+        "COMET port. Before a bot pushes a reversed door leaf back or pushes a door open away from itself, check that no other door leaf and no person (squadmate, you) is in the swing path; if something is, skip the push. Turn off to get the previous behaviour (swing blind)."
+    )]
+    public bool SwingPathCheck = true;
+
+    [DataMember]
     [Name("Disable All Doors")]
     [Description("Doors are hard, just turn them all off. Only targets doors that can be open/closed normally.")]
     public bool DisableAllDoors = false;
