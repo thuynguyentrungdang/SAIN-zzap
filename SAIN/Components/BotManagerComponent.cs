@@ -149,6 +149,7 @@ public class BotManagerComponent : MonoBehaviour
         PlayerStyle?.Dispose();
         SAIN.SAINComponent.Classes.Tactics.OwnGrenadeTracker.Clear();
         SAIN.SAINComponent.Classes.EnemyClasses.LocalLightSampler.Clear();
+        SAIN.SAINComponent.Classes.WeaponFunction.DroppedMagazineRecovery.Clear();
         SAIN.SAINComponent.Classes.Mover.ReversedLeafUnjam.Clear();
         SAIN.SAINComponent.Classes.Mover.OpenLeafCarver.Clear();
         SAIN.SAINComponent.Classes.Tactics.AllocMeter.Clear();

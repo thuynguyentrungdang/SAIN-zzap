@@ -67,6 +67,11 @@ public class QuickReloadPatch : ModulePatch
             if (TacticDiagnostics.LogOn) TacticDiagnostics.LogCloseCombat($"[Reload] [{bot.name}] normal reload, keeping the magazine - only {spares} spare left | {WeaponLog.Guns(owner)}");
             return true;
         }
+        if (settings.RecoverDroppedMagazine)
+        {
+            // COMET port (W04): the next magazine this bot throws is the one to go back for (QuickReloadDropTrackPatch)
+            SAIN.SAINComponent.Classes.WeaponFunction.DroppedMagazineRecovery.Expect(owner.ProfileId, Time.time);
+        }
         __instance._reloadType = BotReload.EReloadType.MagReload;
         controller.QuickReloadMag(
             foundMag,

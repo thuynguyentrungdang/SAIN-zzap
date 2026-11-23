@@ -442,6 +442,25 @@ public class CloseCombatSettings : SAINSettingsBase<CloseCombatSettings>, ISAINS
     public bool QuickReload = true;
 
     [DataMember]
+    [Name("Recover Dropped Magazine")]
+    [Description("COMET port. After a quick reload dropped the old magazine, the bot walks back and picks it up during its post-combat tidy-up (only if it is close, recent, and nothing is going on). Default OFF, not game-tested.")]
+    public bool RecoverDroppedMagazine = false;
+
+    [DataMember]
+    [Name("Magazine Recovery Max Distance")]
+    [Description("Meters. A dropped magazine farther than this from the bot is left where it is.")]
+    [MinMax(3f, 40f, 1f)]
+    [Advanced]
+    public float MagRecoveryMaxDistance = 15f;
+
+    [DataMember]
+    [Name("Magazine Recovery Max Age")]
+    [Description("Seconds since the drop. An older magazine is forgotten.")]
+    [MinMax(5f, 60f, 1f)]
+    [Advanced]
+    public float MagRecoveryMaxAge = 25f;
+
+    [DataMember]
     [Name("Long-Range Weapon Swap")]
     [Description("If the second primary slot holds a DMR or sniper rifle and the enemy is seen far away, switch to it; switch back to the main gun when the enemy gets close or is gone.")]
     public bool SniperSwap = true;

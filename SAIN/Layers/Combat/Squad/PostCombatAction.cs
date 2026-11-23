@@ -137,6 +137,16 @@ internal class PostCombatAction(BotOwner bot) : BotAction(bot, nameof(PostCombat
         {
             return;
         }
+        // COMET port (W04, default off): walk back for the magazine the quick reload dropped - only while calm.
+        if (_heard || BotOwner.WeaponManager?.Reload?.Reloading == true)
+        {
+            DroppedMagazineRecovery.Release(Bot);
+        }
+        else if (DroppedMagazineRecovery.Tick(Bot))
+        {
+            _watchUntil = Time.time + Random.Range(3f, 6f);
+            return;
+        }
         var leader = Bot.Squad.LeaderComponent;
         // heard something: stay on guard facing it (Listen) instead of walking off to the leader with the gun behind
         if (!_heard && !Bot.Squad.IAmLeader && leader != null && !leader.IsDead && (leader.Position - Bot.Position).magnitude > 25f)
@@ -241,6 +251,7 @@ internal class PostCombatAction(BotOwner bot) : BotAction(bot, nameof(PostCombat
 
     public override void Stop()
     {
+        DroppedMagazineRecovery.Release(Bot);
         if (_prone)
         {
             _prone = false;
