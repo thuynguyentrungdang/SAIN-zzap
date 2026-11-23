@@ -57,10 +57,12 @@ public class Recoil(BotComponent sain) : BotBase(sain)
             // COMET port (liquidwarp RecoilStep + SignedRecoil): the old step applied one fixed-step decay per CALL, so the
             // decay speed followed the frame rate; and "<= 0.001" on signed angles ended recoil early for negative
             // (left / down) angles. Now: same per-fixed-step factor, raised to elapsed/fixedDeltaTime, and |angle| checks.
-            float fixedStep = Time.fixedDeltaTime;
+            // Real-time decay: the rate is defined per SECOND (reference step 0.02 s = EFT's physics step, 0.3 coef -> ~2.3 s
+            // half-life, matching the "~2 s half-life" design note below). No dependence on frame rate or Time.fixedDeltaTime.
+            const float ReferenceStep = 0.02f;
             float elapsed = _lastDecayTime < 0f ? 0f : Mathf.Clamp(now - _lastDecayTime, 0f, 0.25f);
-            float retention = Mathf.Clamp01(1f - fixedStep * _recoilDecayCoef * SettleMultiplier());
-            float factor = elapsed <= 0f ? 1f : Mathf.Pow(retention, elapsed / fixedStep);
+            float retention = Mathf.Clamp01(1f - ReferenceStep * _recoilDecayCoef * SettleMultiplier());
+            float factor = elapsed <= 0f ? 1f : Mathf.Pow(retention, elapsed / ReferenceStep);
             _currentRecoilHorizAngle *= factor;
             _currentRecoilVertAngle *= factor;
             if (Mathf.Abs(_currentRecoilHorizAngle) <= 0.001f && Mathf.Abs(_currentRecoilVertAngle) <= 0.001f)
