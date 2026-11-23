@@ -101,6 +101,7 @@ public class BotManagerComponent : MonoBehaviour
         WeatherVision.Update(currentTime, deltaTime);
         BotSquads.Update(currentTime, deltaTime);
         PlayerStyle?.Update();
+        SAIN.SAINComponent.Classes.EnemyClasses.LocalLightSampler.Tick(currentTime);
         SAIN.SAINComponent.Classes.Tactics.CorpseDecalRelease.Tick();
         SAIN.Patches.Generic.UnprocessedDeathRescue.Tick();
 
@@ -147,6 +148,7 @@ public class BotManagerComponent : MonoBehaviour
         // zzap: last-chance save of the player style record if neither dispose path ran.
         PlayerStyle?.Dispose();
         SAIN.SAINComponent.Classes.Tactics.OwnGrenadeTracker.Clear();
+        SAIN.SAINComponent.Classes.EnemyClasses.LocalLightSampler.Clear();
         SAIN.SAINComponent.Classes.Mover.ReversedLeafUnjam.Clear();
         SAIN.SAINComponent.Classes.Mover.OpenLeafCarver.Clear();
         SAIN.SAINComponent.Classes.Tactics.AllocMeter.Clear();

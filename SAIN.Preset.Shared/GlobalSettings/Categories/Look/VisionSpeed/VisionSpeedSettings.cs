@@ -25,6 +25,9 @@ public class VisionSpeedSettings : SAINSettingsBase<VisionSpeedSettings>, ISAINS
     [DataMember]
     public ThirdPartySettings ThirdParty = new();
 
+    [DataMember]
+    public LocalLightSettings LocalLight = new();
+
     public override void Init(List<ISAINSettings> list)
     {
         list.Add(this);
@@ -34,7 +37,43 @@ public class VisionSpeedSettings : SAINSettingsBase<VisionSpeedSettings>, ISAINS
         list.Add(Peripheral);
         list.Add(Pose);
         list.Add(ThirdParty);
+        list.Add(LocalLight);
     }
+}
+
+[DataContract]
+public class LocalLightSettings : SAINSettingsBase<LocalLightSettings>, ISAINSettings
+{
+    [DataMember]
+    public string Description =
+        "COMET port. Bots notice a target slower when the target stands in shade / a dark spot, measured from the baked light probes, "
+        + "the sun and nearby lamps at the target's eye. Only slows (never faster than normal), only beyond the minimum distance, "
+        + "and is skipped whenever the time-of-day vision penalty already applies (so night is not penalised twice), "
+        + "when the target uses a light, or the bot has night vision.";
+
+    // Default OFF: new behaviour, untested in raids (user rule: behaviour-changing ports ship switchable and off).
+    [DataMember]
+    public bool Enabled = false;
+
+    [DataMember]
+    [MinMax(1f, 2f, 100f)]
+    [Advanced]
+    public float SHADE_MAX_COEF = 1.35f;
+
+    [DataMember]
+    [MinMax(3f, 20f, 1f)]
+    [Advanced]
+    public float SHADE_MIN_DIST = 6f;
+
+    [DataMember]
+    [MinMax(10f, 100f, 1f)]
+    [Advanced]
+    public float SHADE_FULL_DIST = 30f;
+
+    [DataMember]
+    [MinMax(1f, 5f, 100f)]
+    [Advanced]
+    public float SHADE_RESULT_CAP = 3f;
 }
 
 [DataContract]

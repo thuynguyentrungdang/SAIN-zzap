@@ -166,6 +166,8 @@ public static class EnemyGainSightClass
             result = 1f;
         }
 
+        result = ApplyLocalShade(enemy, result, timeMod);
+
         //if (enemy.EnemyPlayer.IsYourPlayer)
         //{
         //    Logger.LogWarning($"GainSight Time Result: [{result}] :" +
@@ -185,6 +187,48 @@ public static class EnemyGainSightClass
         //}
 
         return result;
+    }
+
+    // COMET port (local light / shade): default OFF (LocalLightSettings.Enabled). See LocalLightMath for the stacking rules and
+    // worked examples. Slow-only (factor >= 1), skipped when the time-of-day penalty already applies, capped.
+    private static float ApplyLocalShade(Enemy enemy, float result, float timeMod)
+    {
+        var cfg = Settings.LocalLight;
+        if (cfg == null || !cfg.Enabled || !(result > 0f))
+        {
+            return result;
+        }
+        Player target = enemy.EnemyPlayer;
+        if (target == null)
+        {
+            return result;
+        }
+        var info = enemy.EnemyInfo;
+        float now = Time.time;
+        bool nvg = enemy.BotOwner.NightVision != null && enemy.BotOwner.NightVision.UsingNow;
+        var flashlight = enemy.EnemyPlayerComponent?.Flashlight;
+        bool targetLight = flashlight != null && (flashlight.WhiteLight || flashlight.Laser);
+        if (
+            LocalLightMath.Skip(
+                now,
+                enemy.RealDistance,
+                cfg.SHADE_MIN_DIST,
+                enemy.IsVisible,
+                enemy.Seen,
+                enemy.Vision.TimeLastSeen,
+                info.LastGetHitTime,
+                info.LastDoHitTime,
+                nvg,
+                targetLight,
+                timeMod
+            )
+        )
+        {
+            return result;
+        }
+        float level = LocalLightSampler.Read(target, enemy.EnemyTransform.EyePosition, now, enemy.IsAI);
+        float shade = LocalLightMath.ShadeMultiplier(level, enemy.RealDistance, cfg.SHADE_MAX_COEF, cfg.SHADE_MIN_DIST, cfg.SHADE_FULL_DIST);
+        return LocalLightMath.ApplyShade(result, shade, cfg.SHADE_RESULT_CAP);
     }
 
     private static float PoseModifier(Enemy enemy)
