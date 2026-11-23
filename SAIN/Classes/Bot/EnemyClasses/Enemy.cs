@@ -311,14 +311,17 @@ public class Enemy : BotBase, ISPlayer
             return false;
         }
 
-        if (!enemy.PlayerComponent.IsActive)
+        // COMET port (liquidwarp TargetActivity): enemy.PlayerComponent is the OBSERVER (the bot that owns this Enemy),
+        // so the old check asked "is the observer active" and never looked at the target.
+        PlayerComponent target = enemy.EnemyPlayerComponent;
+        if (target == null || !target.IsActive)
         {
             return false;
         }
 
         if (enemy.IsAI)
         {
-            BotOwner enemyBotOwner = enemy.EnemyPlayerComponent.BotOwner;
+            BotOwner enemyBotOwner = target.BotOwner;
             if (enemyBotOwner == null)
             {
                 return false;
@@ -566,7 +569,9 @@ public class Enemy : BotBase, ISPlayer
         }
         // Checks specific to bots
         BotOwner enemyBotOwner = enemyPlayerComp.BotOwner;
-        if (enemyPlayerComp.IsAI && enemyBotOwner == null)
+        // COMET port (liquidwarp SelfTarget): the same-profile check used to sit inside "BotOwner == null", where it was
+        // unreachable (and would have thrown on the null owner).
+        if (enemyPlayerComp.IsAI)
         {
             if (enemyBotOwner == null)
             {

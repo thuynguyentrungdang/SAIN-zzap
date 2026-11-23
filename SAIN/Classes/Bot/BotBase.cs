@@ -64,6 +64,20 @@ public abstract class BotBase(BotComponent bot) : IBotClass
         PresetHandler.OnPresetUpdated -= UpdatePresetSettings;
     }
 
+    private float _lastSmoothingTime = -1f;
+
+    /// <summary>
+    /// COMET port (liquidwarp PoseStep/LeanStep): smoothing steps used Time.fixedDeltaTime per CALL, so pose/lean speed
+    /// followed the frame rate. Real seconds since the previous call (capped 0.25 s; first call = one fixed step).
+    /// </summary>
+    protected float SmoothingElapsed()
+    {
+        float now = Time.time;
+        float elapsed = _lastSmoothingTime < 0f ? Time.fixedDeltaTime : Mathf.Clamp(now - _lastSmoothingTime, 0f, 0.25f);
+        _lastSmoothingTime = now;
+        return elapsed;
+    }
+
     public ESAINTickState TickRequirement { get; protected set; } = ESAINTickState.AlwaysUpdate;
     public bool CanEverTick { get; protected set; } = true;
     public float TickInterval { get; protected set; }

@@ -134,8 +134,10 @@ public struct RaycastJob : IRaycastJob, IBotRaycastJobSingleOwner, IBotRaycastJo
         var Result = new NativeArray<RaycastCommand>(Count, Allocator.TempJob);
         for (int i = 0; i < Count; i++)
         {
+            // COMET port (T01 light/laser detection): was (point - origin) with a 1 m length, so any light point behind a
+            // wall read as visible (no hit). Unit direction + full distance now.
             Vector3 Direction = Points[i] - ViewPosition;
-            Result[i] = new RaycastCommand(ViewPosition, Direction, new QueryParameters { layerMask = Mask }, 1f);
+            Result[i] = new RaycastCommand(ViewPosition, Direction.normalized, new QueryParameters { layerMask = Mask }, Direction.magnitude);
         }
         return Result;
     }
@@ -183,7 +185,7 @@ public struct PathVisionJob
         NativeArray<RaycastCommand> commands = new(nodeCount, Allocator.TempJob);
         for (int i = 0; i < nodeCount; i++)
         {
-            commands[i] = new RaycastCommand(origin, (allPathNodes[i].Point - origin), queryParameters, 1f);
+            commands[i] = PathCommand(origin, allPathNodes[i].Point, queryParameters);
         }
         Commands = commands;
         Hits = new NativeArray<RaycastHit>(nodeCount, Allocator.TempJob);
@@ -196,10 +198,19 @@ public struct PathVisionJob
         NativeArray<RaycastCommand> commands = new(nodeCount, Allocator.TempJob);
         for (int i = 0; i < nodeCount; i++)
         {
-            commands[i] = new RaycastCommand(origin, (nodes[i].Point - origin), queryParameters, 1f);
+            commands[i] = PathCommand(origin, nodes[i].Point, queryParameters);
         }
         Commands = commands;
         Hits = new NativeArray<RaycastHit>(nodeCount, Allocator.TempJob);
+    }
+
+    // COMET port (liquidwarp PathRays fix): the old command passed (point - origin) as the direction with a 1 m length, so
+    // the ray only covered the first metre and every path node past a wall read as "visible" (no collider hit).
+    // Now a unit direction and the full origin->node distance. Longer rays = more worker-thread cost; profile.
+    private static RaycastCommand PathCommand(Vector3 origin, Vector3 point, QueryParameters queryParameters)
+    {
+        Vector3 delta = point - origin;
+        return new RaycastCommand(origin, delta.normalized, queryParameters, delta.magnitude);
     }
 
     public readonly Enemy Enemy { get; }
