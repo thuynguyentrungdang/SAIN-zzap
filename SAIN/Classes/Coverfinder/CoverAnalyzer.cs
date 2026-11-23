@@ -1,3 +1,4 @@
+using SAIN.Preset.Shared.Enums;
 ﻿using Comfort.Common;
 using EFT;
 using SAIN.Components;
@@ -106,6 +107,51 @@ public class CoverAnalyzer(BotComponent bot) : BotBase(bot)
         return true;
     }
 
+    // COMET port (SeasonalCoverAdapter): foliage volumes keep their collisions in autumn/winter although the leaves are gone,
+    // so bots picked bare bushes as cover. In those seasons a foliage-layer collider is not cover, and neither is a spot
+    // inside a foliage volume unless solid geometry (rock/trunk/wall) stands between it and the threat within 3 m.
+    // Deliberately coarse (every foliage volume, evergreens included) - same trade-off as COMET.
+    private static bool LeaflessSeason
+    {
+        get
+        {
+            var controller = SeasonsController.Controller;
+            if (controller == null)
+            {
+                return false;
+            }
+            ESeason season = controller.Season;
+            return season == ESeason.Autumn || season == ESeason.AutumnLate || season == ESeason.Winter;
+        }
+    }
+
+    private static readonly Collider[] _foliageOverlaps = new Collider[4];
+
+    private static bool IsFoliageCollider(Collider collider)
+    {
+        return collider != null && ((1 << collider.gameObject.layer) & (int)LayersMaskController.Foliage) != 0;
+    }
+
+    private static bool BareFoliageAt(Vector3 position, Vector3 threat)
+    {
+        if (Physics.OverlapSphereNonAlloc(position + Vector3.up, 0.05f, _foliageOverlaps, LayersMaskController.Foliage, QueryTriggerInteraction.Collide) <= 0)
+        {
+            return false;
+        }
+        Vector3 toThreat = threat - position;
+        float distance = toThreat.magnitude;
+        bool solidBetween =
+            distance > 0f
+            && Physics.Raycast(
+                position + Vector3.up,
+                toThreat / distance,
+                Mathf.Min(distance, 3f),
+                LayersMaskController.HighPolyWithTerrainMask,
+                QueryTriggerInteraction.Ignore
+            );
+        return !solidBetween;
+    }
+
     private bool CheckColliderForCover(
         Vector3 targetPosition,
         Vector3 targetDirectionNormal,
@@ -114,8 +160,20 @@ public class CoverAnalyzer(BotComponent bot) : BotBase(bot)
         out NavMeshHit navMeshHit
     )
     {
+        bool leaflessSeason = LeaflessSeason;
+        if (leaflessSeason && IsFoliageCollider(collider))
+        {
+            reason = "seasonalFoliage";
+            navMeshHit = default;
+            return false;
+        }
         if (!FindNavMesh(collider.bounds.size, out reason, collider.transform.position, targetPosition, out navMeshHit))
         {
+            return false;
+        }
+        if (leaflessSeason && BareFoliageAt(navMeshHit.position, targetPosition))
+        {
+            reason = "seasonalFoliagePosition";
             return false;
         }
         if (!checkDistToTarget(navMeshHit.position, targetPosition))

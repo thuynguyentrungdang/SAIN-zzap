@@ -134,7 +134,9 @@ public class SAINCoverClass : BotComponentClassBase
         localList.Clear();
         foreach (CoverPoint point in coverPoints)
         {
-            if (point == null || point.CoverData.IsBad)
+            // COMET port (CoverExposure): a point the enemy has shot at enough to be "Spotted" is not offered again
+            // until its spotted period ends (FindPointInDirection already did this; the main selector did not).
+            if (point == null || point.CoverData.IsBad || point.Spotted)
             {
                 continue;
             }
@@ -269,7 +271,8 @@ public class SAINCoverClass : BotComponentClassBase
         {
             // Hold in cover
             //if (!CoverInUse.CoverData.IsBad && CoverPoints.Contains(CoverInUse))
-            if (!CoverInUse.CoverData.IsBad)
+            // COMET port (CoverExposure): leave cover the enemy has found (Spotted) instead of holding it until it turns bad.
+            if (!CoverInUse.CoverData.IsBad && !CoverInUse.Spotted)
             {
                 Bot.Mover.GoToCoverPoint(CoverInUse, false, ESprintUrgency.High);
                 _shallSprint = false;
@@ -280,6 +283,10 @@ public class SAINCoverClass : BotComponentClassBase
         }
 
         // Move to cover
+        if (CoverPoint_MovingTo != null && CoverPoint_MovingTo.Spotted)
+        {
+            CoverPoint_MovingTo = null;
+        }
         if (CoverPoint_MovingTo != null)
         {
             if (_shallSprint)

@@ -48,7 +48,9 @@ public static class Vector
             return false;
         }
 
-        Vector3 direction2 = midPoint - target;
+        // COMET port (liquidwarp GrenadePrediction): was (midPoint - target), i.e. the ray went backwards, away from the
+        // landing point, so the second half of the arc was never checked against walls.
+        Vector3 direction2 = target - midPoint;
         if (
             Physics.Raycast(
                 new Ray(midPoint, direction2),
