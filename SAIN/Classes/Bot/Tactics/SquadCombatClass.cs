@@ -215,6 +215,7 @@ public class SquadCombatClass : BotComponentClassBase
             }
             if (member.IsDead)
             {
+                _deadSeen.Add(member.ProfileId);
                 // zzap: who actually killed him (his last aggressor), not just who he was aiming at - he is often shot by
                 // someone else (8 sims: 8-14 teammates down per raid, 0-2 trades).
                 string killer = KillerOf(member.Player);
@@ -227,6 +228,7 @@ public class SquadCombatClass : BotComponentClassBase
             _stillHere.Add(member.ProfileId);
             _mateEnemy[member.ProfileId] = member.GoalEnemy?.EnemyProfileId;
             _mateNames[member.ProfileId] = member.name;
+            _matePlayers[member.ProfileId] = member.Player;
         }
         _gone.Clear();
         foreach (var id in _mateEnemy.Keys)
@@ -240,8 +242,18 @@ public class SquadCombatClass : BotComponentClassBase
         {
             string enemyId = _mateEnemy[id];
             _mateNames.TryGetValue(id, out string name);
+            _matePlayers.TryGetValue(id, out Player matePlayer);
+            _matePlayers.Remove(id);
             _mateEnemy.Remove(id);
             _mateNames.Remove(id);
+            // COMET port (S05): leaving Members is not death (despawn, standby, squad change). Skip the trade only
+            // when he is positively alive; only skipped when his player object is still there and positively alive (unknown = old behaviour, still a trade).
+            if (!_deadSeen.Contains(id) && (matePlayer != null && matePlayer.HealthController != null && matePlayer.HealthController.IsAlive))
+            {
+                TacticDiagnostics.Count("squad.mateLeftNotDead");
+                continue;
+            }
+            _deadSeen.Remove(id);
             _killers.TryGetValue(id, out string killerId);
             _downedTime = time;
             _downedMateEnemyId = killerId ?? enemyId;
@@ -253,6 +265,8 @@ public class SquadCombatClass : BotComponentClassBase
     }
 
     private readonly Dictionary<string, string> _killers = new();
+    private readonly Dictionary<string, Player> _matePlayers = new();
+    private readonly HashSet<string> _deadSeen = new();
     private string _downedMateAimedAt;
 
     // Player.LastAggressor is protected - read it through a cached field ref; give up quietly if it ever changes.
