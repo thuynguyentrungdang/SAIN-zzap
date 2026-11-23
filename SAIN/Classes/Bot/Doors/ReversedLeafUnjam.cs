@@ -54,7 +54,8 @@ public static class ReversedLeafUnjam
             return false;
         }
         Door door = DoorLeafCheck.OpenLeafDoorNear(bot.Position, LEAF_RADIUS);
-        if (door == null || !IsReversed(door) || Swinging(door))
+        // exact Door only: KeycardDoor etc. derive from Door and have their own rules (COMET gates the same way)
+        if (door == null || door.GetType() != typeof(Door) || !IsReversed(door) || Swinging(door))
         {
             return false;
         }
@@ -65,6 +66,14 @@ public static class ReversedLeafUnjam
             return false;
         }
         float to = door.GetAngle(EDoorState.Open);
+        // COMET port (SwingClear): not through another door's leaf or a person standing in the arc (squadmate, the double-door
+        // sibling). Diagnostics counter lets the user see how often this refuses.
+        if (!DoorLeafCheck.SweepClear(door, door.CurrentAngle, to, bot))
+        {
+            what = $"door {door.GetInstanceID()} reversed at {door.CurrentAngle:0} but its swing path is occupied";
+            TacticDiagnostics.Count("door.unjam.occupied");
+            return false;
+        }
         what = $"pushed door {door.GetInstanceID()} leaf from {door.CurrentAngle:0} back to its own open angle {to:0}";
         _swings.Add(new Swing { Door = door, From = door.CurrentAngle, To = to, Start = Time.time });
         TacticDiagnostics.Count("door.unjam");

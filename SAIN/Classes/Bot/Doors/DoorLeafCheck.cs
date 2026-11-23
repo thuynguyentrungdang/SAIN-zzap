@@ -1,3 +1,4 @@
+using EFT;
 using EFT.Interactive;
 using UnityEngine;
 
@@ -79,6 +80,142 @@ public static class DoorLeafCheck
         }
         System.Array.Clear(_buffer, 0, _buffer.Length);
         return best;
+    }
+
+    private static readonly Player[] _near = new Player[16];
+
+    /// <summary>
+    /// COMET port (SwingClear, DoorMotionAdapter): is the arc a leaf would sweep from <paramref name="fromAngle"/> to
+    /// <paramref name="toAngle"/> free of OTHER doors' leaves and of people? 3 capsules (r 0.12) along the leaf per 10 degrees of
+    /// swing. The mover itself is exempt only if the swing does not carry the leaf toward it. Statics are NOT tested here (the
+    /// caller's own test does that). Once per swing decision, never per frame; allocation-free. Unknown geometry / overflow = false.
+    /// </summary>
+    public static bool SweepClear(Door door, float fromAngle, float toAngle, Player owner)
+    {
+        if (door == null || door.transform.parent == null)
+        {
+            return false;
+        }
+        var panels = door.CollisionColliders;
+        if (panels == null || panels.Count > 16)
+        {
+            return false;
+        }
+        Vector3 local = default;
+        bool haveLeaf = false;
+        for (int i = 0; i < panels.Count; i++)
+        {
+            Collider panel = panels[i];
+            if (panel == null || !panel.enabled || panel.isTrigger || !panel.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            local = Quaternion.Inverse(door.transform.rotation) * (panel.bounds.center - door.transform.position);
+            local.y = 0f;
+            float half = local.magnitude;
+            if (half >= 0.15f && half <= 2f)
+            {
+                haveLeaf = true;
+                break;
+            }
+        }
+        if (!haveLeaf)
+        {
+            return false;
+        }
+
+        // People near the hinge only (the arc is at most ~2 x 1.8 m from it), gathered once.
+        Vector3 hinge = door.transform.position;
+        var players = Comfort.Common.Singleton<GameWorld>.Instance?.AllAlivePlayersList;
+        if (players == null || players.Count > 256)
+        {
+            return false;
+        }
+        int nearCount = 0;
+        for (int i = 0; i < players.Count; i++)
+        {
+            Player p = players[i];
+            if (p == null || Mathf.Abs(p.Position.y - hinge.y) > 3f)
+            {
+                continue;
+            }
+            Vector3 d = p.Position - hinge;
+            d.y = 0f;
+            if (d.sqrMagnitude > 16f)
+            {
+                continue;
+            }
+            if (nearCount >= _near.Length)
+            {
+                System.Array.Clear(_near, 0, _near.Length);
+                return false;
+            }
+            _near[nearCount++] = p;
+        }
+
+        int mask = Mask;
+        int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(Mathf.DeltaAngle(fromAngle, toAngle)) / 10f));
+        Quaternion baseRotation = door.transform.parent.rotation;
+        Quaternion q0 = door.transform.rotation;
+        bool clear = true;
+        try
+        {
+            for (int s = 1; s <= steps && clear; s++)
+            {
+                Quaternion q = door.GetDoorRotation(Mathf.Lerp(fromAngle, toAngle, s / (float)steps)) * baseRotation;
+                for (int j = 1; j <= 3 && clear; j++)
+                {
+                    Vector3 point = hinge + q * (local * (j * 0.6f));
+                    point.y = hinge.y + 0.9f;
+                    int count = Physics.OverlapCapsuleNonAlloc(point - Vector3.up * 0.5f, point + Vector3.up * 0.5f, 0.12f, _buffer, mask, QueryTriggerInteraction.Ignore);
+                    if (count >= _buffer.Length)
+                    {
+                        clear = false;
+                        break;
+                    }
+                    for (int k = 0; k < count; k++)
+                    {
+                        Door other = _buffer[k] != null ? _buffer[k].GetComponentInParent<Door>() : null;
+                        if (other != null && other != door)
+                        {
+                            clear = false;
+                            break;
+                        }
+                    }
+                    for (int n = 0; n < nearCount && clear; n++)
+                    {
+                        Player p = _near[n];
+                        if (Mathf.Abs(p.Position.y - point.y) > 2f)
+                        {
+                            continue;
+                        }
+                        Vector3 diff = p.Position - point;
+                        diff.y = 0f;
+                        if (diff.sqrMagnitude >= 0.16f)
+                        {
+                            continue;
+                        }
+                        if (p == owner)
+                        {
+                            Vector3 before = hinge + q0 * (local * (j * 0.6f));
+                            Vector3 prior = p.Position - before;
+                            prior.y = 0f;
+                            if (diff.sqrMagnitude >= prior.sqrMagnitude + 0.0001f)
+                            {
+                                continue; // the swing carries the leaf away from the mover
+                            }
+                        }
+                        clear = false;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            System.Array.Clear(_buffer, 0, _buffer.Length);
+            System.Array.Clear(_near, 0, _near.Length);
+        }
+        return clear;
     }
 
     /// <summary>An open / opening door leaf within <paramref name="distance"/> straight ahead along <paramref name="dir"/> (knee and chest height).</summary>

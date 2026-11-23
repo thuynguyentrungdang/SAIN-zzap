@@ -240,6 +240,7 @@ public class DoorHandler : GameWorldBase, IGameWorldClass
     private readonly List<int> _resolvedDoorWatches = new();
     private Door[] _watchedDoors;
     private float _doorWatchInitStartTime = -1f;
+    private float _nextDoorWatchTry;
 
     private readonly struct PendingDoorWatch(Door door, EDoorState targetState, float requestedAt)
     {
@@ -254,6 +255,12 @@ public class DoorHandler : GameWorldBase, IGameWorldClass
         {
             return;
         }
+        // retry once per second, not every frame: FindObjectsOfType<Door>() is a full scene scan and returns 0 until the map loads
+        if (currentTime < _nextDoorWatchTry)
+        {
+            return;
+        }
+        _nextDoorWatchTry = currentTime + 1f;
         if (_doorWatchInitStartTime < 0f)
         {
             _doorWatchInitStartTime = currentTime;

@@ -50,6 +50,12 @@ public static class BotDoorPushOpen
             TacticDiagnostics.Count("door.pushOpen.blocked");
             return;
         }
+        // COMET port (SwingClear): statics are tested above; also keep other doors' leaves and people out of the arc.
+        if (!DoorLeafCheck.SweepClear(door, door.GetAngle(EDoorState.Shut), -door.GetAngle(EDoorState.Open), player))
+        {
+            TacticDiagnostics.Count("door.pushOpen.occupied");
+            return;
+        }
         Active = true;
         TacticDiagnostics.Count("door.pushOpen");
     }
