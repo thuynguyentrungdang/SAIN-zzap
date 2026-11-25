@@ -447,6 +447,30 @@ public class CloseCombatSettings : SAINSettingsBase<CloseCombatSettings>, ISAINS
     public bool RecoverDroppedMagazine = false;
 
     [DataMember]
+    [Name("Deliberate Opening Shot")]
+    [Description("COMET port. A PMC that catches an AI target looking away (not facing it, not under pressure, no other enemy in sight, not sprinting) waits before its FIRST shot at that target: min seconds up close, max seconds at 100 m or more, and only fires once the muzzle is lined up. The first shot is a single shot, then normal shooting resumes. Any pressure, losing sight, a weapon change or the time-out hands control back at once. Only for AI targets (never delays shooting at a human). Example: PMC spots a scav 40 m away, back turned -> waits 1.33 s with the gun on him, fires one round, then fights as usual. Default OFF, not game-tested.")]
+    public bool OpeningShot = false;
+
+    [DataMember]
+    [Name("Escape Exposed Cover")]
+    [Description("COMET port. A bot hit at a cover the enemy has found, then hit AGAIN within 6 s while no other cover is available, sprints 9 m (4 m if that fails) sideways or away from the shooter instead of standing still, preferring a spot the shooter has no line to. That cover is not picked again during the escape. Example: PMC pinned behind a rock, takes two hits 2 s apart, no other cover near -> sprints ~9 m sideways to a spot hidden from the shooter. Default OFF, not game-tested.")]
+    public bool ExposedCoverEscape = false;
+
+    [DataMember]
+    [Name("Opening Shot Min Wait")]
+    [Description("Seconds the PMC lines up the opening shot at 10 m or less.")]
+    [MinMax(0.2f, 3f, 100f)]
+    [Advanced]
+    public float OpeningShotMinSeconds = 1f;
+
+    [DataMember]
+    [Name("Opening Shot Max Wait")]
+    [Description("Seconds the PMC lines up the opening shot at 100 m or more.")]
+    [MinMax(0.2f, 4f, 100f)]
+    [Advanced]
+    public float OpeningShotMaxSeconds = 2f;
+
+    [DataMember]
     [Name("Magazine Recovery Max Distance")]
     [Description("Meters. A dropped magazine farther than this from the bot is left where it is.")]
     [MinMax(3f, 40f, 1f)]

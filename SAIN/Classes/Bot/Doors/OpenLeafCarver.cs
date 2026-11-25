@@ -51,6 +51,11 @@ public static class OpenLeafCarver
     private static bool _ready;
     private static float _firstTry = -1f;
     private static float _nextCheck;
+    private static List<NavMeshDoorLink> _source;
+    private static int _sourceCount;
+    private static float _nextLate;
+    private static readonly List<int> _unresolved = new();
+    private const float LATE_RETRY_INTERVAL = 5f;
 
     public static int CarvedCount => _carved.Count;
 
@@ -80,6 +85,7 @@ public static class OpenLeafCarver
             TryStart(time);
             return;
         }
+        RetryLate(time);
         DropGone(time);
         int carved = 0;
         for (int i = _waiting.Count - 1; i >= 0 && carved < MAX_CARVES_PER_CHECK; i--)
@@ -187,6 +193,87 @@ public static class OpenLeafCarver
         return (a + ab * t - p).sqrMagnitude;
     }
 
+    /// <summary>0 = registered, 1 = no door yet, 2 = no carver yet (both can appear later: retried, see RetryLate).</summary>
+    private static int Register(NavMeshDoorLink link, ref int shallTry, ref int doorOff)
+    {
+        if (link == null || link.Door == null)
+        {
+            return 1;
+        }
+        if (link.Carver_Opened == null)
+        {
+            return 2;
+        }
+        // ShallTryInteract links (none in the extracted maps) carve by EFT's own events, but their components are disabled by
+        // InitCarveStates the same way - they go through here too
+        if (link.ShallTryInteract)
+        {
+            shallTry++;
+        }
+        _links.Add(link);
+        if (!_byDoor.TryGetValue(link.Door, out var list))
+        {
+            _byDoor[link.Door] = list = new List<NavMeshDoorLink>();
+            link.Door.OnDoorStateChanged += OnDoorStateChanged;
+            if (link.Door.enabled)
+            {
+                _enabledAtStart.Add(link.Door);
+            }
+            else
+            {
+                doorOff++;
+            }
+        }
+        list.Add(link);
+        if (link.Door.DoorState == EDoorState.Open)
+        {
+            _waiting.Add(link);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// COMET port (late-loading doors): links whose door or carver was not initialised at the first scan, and links added to the
+    /// game's list afterwards, were skipped for the whole raid (their open leaves stayed walkable). Retried every
+    /// LATE_RETRY_INTERVAL seconds while any are pending - a walk over the pending indices only, nothing when none are.
+    /// </summary>
+    private static void RetryLate(float time)
+    {
+        if (time < _nextLate || _source == null)
+        {
+            return;
+        }
+        _nextLate = time + LATE_RETRY_INTERVAL;
+        if (_unresolved.Count == 0 && _source.Count <= _sourceCount)
+        {
+            return;
+        }
+        int shallTry = 0, doorOff = 0, before = _links.Count;
+        for (int i = _unresolved.Count - 1; i >= 0; i--)
+        {
+            int index = _unresolved[i];
+            if (index >= _source.Count || Register(_source[index], ref shallTry, ref doorOff) == 0)
+            {
+                _unresolved.RemoveAt(i);
+            }
+        }
+        for (; _sourceCount < _source.Count; _sourceCount++)
+        {
+            if (Register(_source[_sourceCount], ref shallTry, ref doorOff) != 0)
+            {
+                _unresolved.Add(_sourceCount);
+            }
+        }
+        if (_links.Count != before)
+        {
+            for (int i = before; i < _links.Count; i++)
+            {
+                TacticDiagnostics.Count("door.carve.lateLink");
+            }
+            Logger.LogInfo($"[OpenLeafCarver] late door links: {_links.Count - before} more registered ({_links.Count} used, {_unresolved.Count} still pending)");
+        }
+    }
+
     private static void TryStart(float time)
     {
         if (_firstTry < 0f)
@@ -216,42 +303,21 @@ public static class OpenLeafCarver
         }
         // 10/31 game sim: started on all three maps but carved nothing - every skip / wait reason is counted now
         int noDoor = 0, noCarver = 0, shallTry = 0, doorOff = 0;
-        foreach (NavMeshDoorLink link in links)
+        _source = links;
+        _sourceCount = links.Count;
+        _unresolved.Clear();
+        for (int i = 0; i < links.Count; i++)
         {
-            if (link == null || link.Door == null)
+            int result = Register(links[i], ref shallTry, ref doorOff);
+            if (result == 1)
             {
                 noDoor++;
-                continue;
+                _unresolved.Add(i);
             }
-            if (link.Carver_Opened == null)
+            else if (result == 2)
             {
                 noCarver++;
-                continue;
-            }
-            // ShallTryInteract links (none in the extracted maps) carve by EFT's own events, but their components are disabled by
-            // InitCarveStates the same way - they go through here too
-            if (link.ShallTryInteract)
-            {
-                shallTry++;
-            }
-            _links.Add(link);
-            if (!_byDoor.TryGetValue(link.Door, out var list))
-            {
-                _byDoor[link.Door] = list = new List<NavMeshDoorLink>();
-                link.Door.OnDoorStateChanged += OnDoorStateChanged;
-                if (link.Door.enabled)
-                {
-                    _enabledAtStart.Add(link.Door);
-                }
-                else
-                {
-                    doorOff++;
-                }
-            }
-            list.Add(link);
-            if (link.Door.DoorState == EDoorState.Open)
-            {
-                _waiting.Add(link);
+                _unresolved.Add(i);
             }
         }
         Logger.LogInfo(
@@ -369,5 +435,9 @@ public static class OpenLeafCarver
         _ready = false;
         _firstTry = -1f;
         _nextCheck = 0f;
+        _source = null;
+        _sourceCount = 0;
+        _nextLate = 0f;
+        _unresolved.Clear();
     }
 }

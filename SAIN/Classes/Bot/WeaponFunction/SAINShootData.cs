@@ -179,7 +179,7 @@ public class SAINShootData : BotComponentClassBase
 
             if (bot.Aim.AimAtTarget(target.Value, Enemy, out bool AimComplete, bot.BotOwner.AimingManager.CurrentAiming, bot))
             {
-                ShootWhenAimComplete(Enemy, bot, AimComplete);
+                ShootWhenAimComplete(Enemy, bot, WeaponFunction.OpeningShotGate.Filter(Enemy, bot, AimComplete));
                 return true;
             }
         }

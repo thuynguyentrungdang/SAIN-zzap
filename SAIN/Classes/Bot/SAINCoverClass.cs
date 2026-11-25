@@ -107,7 +107,7 @@ public class SAINCoverClass : BotComponentClassBase
             return null;
         }
 
-        GetGoodCover(CoverPoints, _coverPoints, Bot.Transform.NavData.Position);
+        GetGoodCover(CoverPoints, _coverPoints, Bot.Transform.NavData.Position, Bot);
         if (_coverPoints.Count == 0)
         {
             return null;
@@ -129,14 +129,14 @@ public class SAINCoverClass : BotComponentClassBase
     /// <summary>
     /// Filter coverpoints, only add good ones to the local list, and calc bot distance to them.
     /// </summary>
-    private static void GetGoodCover(List<CoverPoint> coverPoints, List<CoverPoint> localList, Vector3 navPos)
+    private static void GetGoodCover(List<CoverPoint> coverPoints, List<CoverPoint> localList, Vector3 navPos, BotComponent bot)
     {
         localList.Clear();
         foreach (CoverPoint point in coverPoints)
         {
             // COMET port (CoverExposure): a point the enemy has shot at enough to be "Spotted" is not offered again
             // until its spotted period ends (FindPointInDirection already did this; the main selector did not).
-            if (point == null || point.CoverData.IsBad || point.Spotted)
+            if (point == null || point.CoverData.IsBad || point.Spotted || (bot != null && ExposedCoverEscape.Rejects(bot, point)))
             {
                 continue;
             }
@@ -272,7 +272,7 @@ public class SAINCoverClass : BotComponentClassBase
             // Hold in cover
             //if (!CoverInUse.CoverData.IsBad && CoverPoints.Contains(CoverInUse))
             // COMET port (CoverExposure): leave cover the enemy has found (Spotted) instead of holding it until it turns bad.
-            if (!CoverInUse.CoverData.IsBad && !CoverInUse.Spotted)
+            if (!CoverInUse.CoverData.IsBad && !CoverInUse.Spotted && !ExposedCoverEscape.Rejects(Bot, CoverInUse))
             {
                 Bot.Mover.GoToCoverPoint(CoverInUse, false, ESprintUrgency.High);
                 _shallSprint = false;
@@ -283,7 +283,7 @@ public class SAINCoverClass : BotComponentClassBase
         }
 
         // Move to cover
-        if (CoverPoint_MovingTo != null && CoverPoint_MovingTo.Spotted)
+        if (CoverPoint_MovingTo != null && (CoverPoint_MovingTo.Spotted || ExposedCoverEscape.Rejects(Bot, CoverPoint_MovingTo)))
         {
             CoverPoint_MovingTo = null;
         }
@@ -321,7 +321,11 @@ public class SAINCoverClass : BotComponentClassBase
             if (CoverPoint_MovingTo == null)
             {
                 const bool AGGRESSIVE_NO_COVER = true;
-                Bot.Mover.DogFight.DogFightMove(AGGRESSIVE_NO_COVER, enemy);
+                // COMET port (exposed-cover escape): hit again at a spotted cover with no other cover -> break away. Default OFF.
+                if (!ExposedCoverEscape.TryEscape(Bot, enemy))
+                {
+                    Bot.Mover.DogFight.DogFightMove(AGGRESSIVE_NO_COVER, enemy);
+                }
                 SetCoverSeekingState(ECoverSeekingState.NoCover);
                 _shallSprint = false;
             }
@@ -467,6 +471,8 @@ public class SAINCoverClass : BotComponentClassBase
                 OnSpottedInCover?.Invoke();
             }
         }
+        // COMET port (exposed-cover escape): after the cover has counted the hit. Default OFF.
+        ExposedCoverEscape.ObserveHit(Bot, CoverInUse, DamageInfo);
     }
 
     public void ActivateCoverFinder(bool value)
