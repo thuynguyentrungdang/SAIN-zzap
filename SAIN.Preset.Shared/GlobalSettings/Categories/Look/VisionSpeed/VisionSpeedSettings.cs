@@ -49,10 +49,15 @@ public class LocalLightSettings : SAINSettingsBase<LocalLightSettings>, ISAINSet
         "COMET port. Bots notice a target slower when the target stands in shade / a dark spot, measured from the baked light probes, "
         + "the sun and nearby lamps at the target's eye. Only slows (never faster than normal), only beyond the minimum distance, "
         + "and is skipped whenever the time-of-day vision penalty already applies (so night is not penalised twice), "
-        + "when the target uses a light, or the bot has night vision.";
+        + "when the target uses a light, or the bot has night vision. "
+        + "INCOMPATIBLE with the Ombarella mod: while Ombarella is installed this setting does nothing.";
 
     // Default OFF: new behaviour, untested in raids (user rule: behaviour-changing ports ship switchable and off).
     [DataMember]
+    [Name("Local Light (shade) Detection")]
+    [Description(
+        "COMET port. Incompatible with Ombarella (does nothing while it is installed). Bots notice targets slower in shade or dark spots, up to the max factor below. Slows only, never faster. Skipped at night/dusk (the time-of-day penalty already applies), with a target light, or with bot night vision. Default OFF, not game-tested."
+    )]
     public bool Enabled = false;
 
     [DataMember]

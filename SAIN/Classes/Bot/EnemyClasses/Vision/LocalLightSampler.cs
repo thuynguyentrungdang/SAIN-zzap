@@ -65,9 +65,30 @@ internal static class LocalLightSampler
     private static int _lastAiFrame = -1;
     private static bool _ready;
 
+    private const string OmbarellaGuid = "Ombarella";
+    private static int _ombarella = -1;
+
+    /// <summary>True when the Ombarella plugin is loaded. Checked once, on first use in a raid (all plugins are loaded by then).</summary>
+    private static bool OmbarellaLoaded
+    {
+        get
+        {
+            if (_ombarella < 0)
+            {
+                _ombarella = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(OmbarellaGuid) ? 1 : 0;
+            }
+            return _ombarella == 1;
+        }
+    }
+
     /// <summary>Level 0..1, or -1 = unknown (caller treats as no effect).</summary>
     public static float Read(Player target, Vector3 eye, float now, bool ai)
     {
+        // Incompatible with Ombarella (user decision): it already slows spotting by the target's rendered light, stacking would double the nerf.
+        if (OmbarellaLoaded)
+        {
+            return -1f;
+        }
         _lastRequest = now;
         if (!_ready || !(eye.sqrMagnitude > 0f) || float.IsInfinity(eye.sqrMagnitude))
         {

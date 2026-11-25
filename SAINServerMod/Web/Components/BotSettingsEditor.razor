@@ -30,7 +30,7 @@
                         aria-label="@T($"{SectionName(section.Name)} 접기/펼치기", $"Collapse/expand {SectionName(section.Name)}")"
                         @onclick="() => ToggleSection(section.Name)">@(_collapsedSections.Contains(section.Name) ? "▸" : "▾")</button>
                 <button type="button" class="sain-bot-faction-name"
-                        @onclick="() => ToggleSection(section.Name)">@SectionName(section.Name) @if(Korean && SectionName(section.Name)!=section.Name) { <small>@section.Name</small> }</button>
+                        @onclick="() => ToggleSection(section.Name)">@SectionName(section.Name) @if(Korean && SectionName(section.Name)!=section.Name) { <small>@(section.Name)</small> }</button>
                 <span class="sain-faction-count">@FactionCount(section)</span>
             </div>
             @if ((!string.IsNullOrWhiteSpace(_query) || !_collapsedSections.Contains(section.Name)))
@@ -267,7 +267,7 @@
                     @foreach (var section in _advancedSections)
                     {
                         var name = section.Name;
-                        <button type="button" class="sain-refchip @(_advCategory == name ? "on" : null)" @onclick="() => _advCategory = name">@section.Label</button>
+                        <button type="button" class="sain-refchip @(_advCategory == name ? "on" : null)" @onclick="() => _advCategory = name">@(section.Label)</button>
                     }
                 </div>
                 <p class="sain-bot-help">@T("같은 숫자를 편집 대상 전체에 적용합니다. 각 항목의 원래대로는 봇마다 원래 값을 되살립니다.", "Numbers apply to all bots being edited. Reset restores each bot’s original value for that setting.")</p>
