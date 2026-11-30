@@ -388,6 +388,68 @@ public class SAINCoverClass : BotComponentClassBase
         SetCoverSeekingState(ECoverSeekingState.None);
     }
 
+    // zzap (2026-11-30, from COMET by Chazut, MIT - "Native SeekCover to ShiftCover handoff", Client/ShiftCoverOrigin.cs): in a Customs raid a scav went
+    // SeekCover -> ShiftCover -> SeekCover 16 times. Stopping SeekCover clears CoverInUse, but the ShiftCover that follows needs
+    // that point to compare candidates, found none and ended at once. The cover being left is kept for the ShiftCover that
+    // starts right after it (same frame or the next, same enemy) and used once as its comparison point.
+    private CoverPoint _shiftOrigin;
+    private object _shiftOriginEnemy;
+    private int _shiftOriginFrame = -10;
+
+    public void StopSeekingCoverForShift(object enemy)
+    {
+        _shiftOrigin = CoverInUse;
+        _shiftOriginEnemy = enemy;
+        _shiftOriginFrame = Time.frameCount;
+        StopSeekingCover();
+    }
+
+    public CoverPoint TakeShiftOrigin(object enemy)
+    {
+        CoverPoint origin = Time.frameCount - _shiftOriginFrame <= 1 && ReferenceEquals(enemy, _shiftOriginEnemy) ? _shiftOrigin : null;
+        _shiftOrigin = null;
+        _shiftOriginEnemy = null;
+        return origin;
+    }
+
+    // zzap (2026-11-30, user "fix the cover ping-pong"; Customs raid: Bot26 shifted (206,8) -> (199,7) and walked back 6 times in
+    // 90 s): a ShiftCover that reached its taller point ends, and the SeekCover that follows has no cover in use, so
+    // FindCoverPoint - sorting by path lengths still measured from the old spot - walked back to the old cover, where the next
+    // shift began. The point reached is handed to that SeekCover once (within a second, same enemy) and held as its cover.
+    private CoverPoint _shiftedCover;
+    private object _shiftedEnemy;
+    private float _shiftedTime = -10f;
+
+    public void HandOverShiftedCover(CoverPoint point, object enemy)
+    {
+        _shiftedCover = point;
+        _shiftedEnemy = enemy;
+        _shiftedTime = Time.time;
+    }
+
+    public bool TakeShiftedCover(object enemy)
+    {
+        CoverPoint point = _shiftedCover;
+        string fail = point == null ? "none"
+            : Time.time - _shiftedTime > 1f ? "late"
+            : !ReferenceEquals(enemy, _shiftedEnemy) ? "otherEnemy"
+            : point.CoverData.IsBad ? "bad"
+            : CoverInUse != null ? "held"
+            : null;
+        _shiftedCover = null;
+        _shiftedEnemy = null;
+        if (fail != null)
+        {
+            SAIN.SAINComponent.Classes.Tactics.TacticDiagnostics.Count("cover.shift.take." + fail);
+            return false;
+        }
+        CoverInUse = point;
+        CoverPoint_MovingTo = null;
+        _shallSprint = false;
+        SetCoverSeekingState(ECoverSeekingState.HoldInCover);
+        return true;
+    }
+
     private void OnStartMoveToCover()
     {
         _startRunCoverTimer = Time.time + (_runToCoverTime * UnityEngine.Random.Range(_runToCoverTimeRandomMin, _runToCoverTimeRandomMax));

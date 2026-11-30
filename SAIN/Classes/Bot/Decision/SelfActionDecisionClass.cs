@@ -52,6 +52,31 @@ public class SelfActionDecisionClass : BotBase
 
     private float _lastReloadTime;
 
+    public override void ManualUpdate()
+    {
+        // zzap (from liquidwarp/SPT-SAIN 683c8a9c, MIT): runs whether or not the bot has an enemy, so a stuck reload can't block
+        // patrolling either.
+        BotReload reload = BotOwner?.WeaponManager?.Reload;
+        if (reload?.Reloading == true)
+        {
+            ClearStuckReload(reload);
+        }
+        base.ManualUpdate();
+    }
+
+    private void ClearStuckReload(BotReload reload)
+    {
+        // EFT's CheckReloadLongTime clears a reload stuck for 16 s (magazine) or 40 s (loose ammo), but only once per weapon
+        // (_reloadFailDebug), and SAIN otherwise only calls it during the 8 s reload decision.
+        reload._reloadFailDebug = false;
+        reload.CheckReloadLongTime();
+        if (!reload.Reloading)
+        {
+            SAIN.SAINComponent.Classes.Tactics.TacticDiagnostics.Count("reload.stuckCleared");
+            Logger.LogWarning($"[{Bot.name}] Reload of [{BotOwner.WeaponManager.CurrentWeapon?.Name}] stuck for {Time.time - reload._reloadStartTime:F1}s, cleared reload state");
+        }
+    }
+
     private bool CheckDoReload(Enemy enemy, BotComponent bot)
     {
         const float RELOAD_AMMORATIO_MIN_PEACE = 0.7f;
@@ -553,6 +578,13 @@ public class SelfActionDecisionClass : BotBase
                 return checkContinueStims(_timeSinceChangeDecision, out Decision);
 
             default:
+                // zzap (from liquidwarp/SPT-SAIN f2c4db5e, MIT): a surgery started outside SAIN (EFT's own heal node before the
+                // fight) is still SAIN's to keep or cancel once it fights - it used to run on untouched. EFT's ShallStartUse
+                // refuses while the kit is in use, so no second surgery starts.
+                if (BotOwner.Medecine?.SurgicalKit?.Using == true)
+                {
+                    return checkContinueSurgery(out Decision);
+                }
                 Decision = ESelfActionType.None;
                 return false;
         }

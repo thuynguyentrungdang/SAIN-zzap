@@ -254,6 +254,16 @@ internal class SeekCoverAction(BotOwner bot) : BotAction(bot, nameof(SeekCoverAc
         base.Start();
         ChangeLeanTimer = Time.time + 2f;
         Bot.Mover.SetTargetMoveSpeed(1f);
+        // zzap (2026-11-30): after a ShiftCover reached its point, hold that point instead of walking back to the old cover.
+        // Retreat runs this action too and keeps looking for cover farther away.
+        if (Bot.Decision.CurrentCombatDecision != ECombatDecision.SeekCover)
+        {
+            SAIN.SAINComponent.Classes.Tactics.TacticDiagnostics.Count("cover.shift.take.notSeekCover." + Bot.Decision.CurrentCombatDecision);
+        }
+        else if (Bot.Cover.TakeShiftedCover(Bot.GoalEnemy))
+        {
+            SAIN.SAINComponent.Classes.Tactics.TacticDiagnostics.Count("cover.shift.reachedHandedOver");
+        }
     }
 
     public override void Stop()
@@ -261,7 +271,15 @@ internal class SeekCoverAction(BotOwner bot) : BotAction(bot, nameof(SeekCoverAc
         base.Stop();
         Bot.Mover.DogFight.ResetDogFightStatus();
         Bot.Suppression.ResetSuppressing();
-        Bot.Cover.StopSeekingCover();
+        // zzap (2026-11-30, from COMET by Chazut, MIT - "Native SeekCover to ShiftCover handoff", Client/ShiftCoverOrigin.cs): hand the cover to a ShiftCover starting now.
+        if (Bot.Decision.CurrentCombatDecision == ECombatDecision.ShiftCover)
+        {
+            Bot.Cover.StopSeekingCoverForShift(Bot.GoalEnemy);
+        }
+        else
+        {
+            Bot.Cover.StopSeekingCover();
+        }
     }
 
     public override void BuildDebugText(StringBuilder stringBuilder)

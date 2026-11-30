@@ -20,6 +20,7 @@ internal class ShiftCoverAction(BotOwner bot) : BotAction(bot, nameof(ShiftCover
         }
         else if (NewPoint != null && NewPoint.StraightDistanceStatus == CoverStatus.InCover)
         {
+            _reached = NewPoint;
             Bot.Decision.EnemyDecisions.ShiftCoverComplete = true;
         }
         else if (NewPoint != null)
@@ -60,7 +61,9 @@ internal class ShiftCoverAction(BotOwner bot) : BotAction(bot, nameof(ShiftCover
             return true;
         }
 
-        var coverInUse = Bot.Cover.CoverInUse;
+        // zzap (2026-11-30, from COMET by Chazut, MIT - "Native SeekCover to ShiftCover handoff", Client/ShiftCoverOrigin.cs): the cover SeekCover just left, once.
+        var coverInUse = Bot.Cover.CoverInUse ?? _origin;
+        _origin = null;
         if (coverInUse != null)
         {
             if (NewPoint == null)
@@ -104,7 +107,17 @@ internal class ShiftCoverAction(BotOwner bot) : BotAction(bot, nameof(ShiftCover
     {
         base.Start();
         Bot.Decision.EnemyDecisions.ShiftCoverComplete = false;
+        _reached = null;
+        _origin = Bot.Cover.TakeShiftOrigin(Bot.GoalEnemy);
+        if (_origin != null)
+        {
+            SAIN.SAINComponent.Classes.Tactics.TacticDiagnostics.Count("cover.shift.originHandedOff");
+        }
     }
+
+    private CoverPoint _origin;
+    private CoverPoint _reached;
+    private const float SHIFT_REACHED_DIST = 3f;
 
     private readonly List<CoverPoint> UsedPoints = new();
     private CoverPoint NewPoint;
@@ -112,7 +125,24 @@ internal class ShiftCoverAction(BotOwner bot) : BotAction(bot, nameof(ShiftCover
     public override void Stop()
     {
         base.Stop();
+        // zzap (2026-11-30): hand the taller point reached to the SeekCover that follows (SAINCoverClass.TakeShiftedCover).
+        // ContinueShiftCover ends the shift once the bot stops moving, usually 1-3 m short of the 1 m "in cover" mark (Customs
+        // raid: 6 of 6 shifts) - stopping within 3 m counts as reached, as BotDecisionManager does for a stalled run to cover.
+        CoverPoint reached = _reached;
+        if (reached == null && NewPoint != null
+            && (NewPoint.StraightDistanceStatus == CoverStatus.InCover || NewPoint.GetDistance(Bot.Position) < SHIFT_REACHED_DIST))
+        {
+            reached = NewPoint;
+        }
+        SAIN.SAINComponent.Classes.Tactics.TacticDiagnostics.Count(
+            reached != null ? "cover.shift.stop.reached" : NewPoint != null ? "cover.shift.stop.notReached" : "cover.shift.stop.noPoint");
+        if (reached != null)
+        {
+            Bot.Cover.HandOverShiftedCover(reached, Bot.GoalEnemy);
+        }
+        _reached = null;
         NewPoint = null;
+        _origin = null;
         UsedPoints.Clear();
     }
 
