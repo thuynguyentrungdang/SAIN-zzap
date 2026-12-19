@@ -57,6 +57,12 @@ public class WeaponInfo
     public Mod RedDot { get; private set; }
     public Mod Optic { get; private set; }
     public float BulletSpeed { get; private set; } = 600f;
+
+    // Ammo ballistics for the drag-aware drop compensation (AimClass). Filled with BulletSpeed on equip / weapon modified.
+    public float BulletMassGram { get; private set; }
+    public float BulletDiameterMm { get; private set; }
+    public float BallisticCoef { get; private set; }
+    public bool HasBallisticData { get; private set; }
     public float EngagementDistance { get; private set; } = 150f;
     public Weapon Weapon { get; private set; }
     public float Durability
@@ -90,7 +96,20 @@ public class WeaponInfo
         MuzzleLoudness = 0f;
         MuzzleLoudness += Suppressor?.Loudness ?? 0f;
         MuzzleLoudness += FlashHider?.Loudness ?? 0f;
-        BulletSpeed = Weapon.CurrentAmmoTemplate.InitialSpeed * Weapon.SpeedFactor;
+        // One CurrentAmmoTemplate read (LINQ getter, can be null): null keeps the previous speed instead of throwing.
+        AmmoTemplate ammoTemplate = Weapon.CurrentAmmoTemplate;
+        if (ammoTemplate != null)
+        {
+            BulletSpeed = ammoTemplate.InitialSpeed * Weapon.SpeedFactor;
+            BulletMassGram = ammoTemplate.BulletMassGram;
+            BulletDiameterMm = ammoTemplate.BulletDiameterMilimeters;
+            BallisticCoef = ammoTemplate.BallisticCoeficient;
+            HasBallisticData = BulletSpeed > 0f && BulletMassGram > 0f && BulletDiameterMm > 0f && BallisticCoef > 0f;
+        }
+        else
+        {
+            HasBallisticData = false;
+        }
         CalculatedAudibleRange = BaseAudibleRange + MuzzleLoudness;
         if (Suppressor != null || _suppressedWeapons.Contains(Weapon.TemplateId._stringID))
         {

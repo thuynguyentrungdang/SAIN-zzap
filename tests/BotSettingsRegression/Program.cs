@@ -129,6 +129,7 @@ partial class Program
         VisionTimingTests();
         DazzleMathTests();
         LocalLightMathTests();
+        BallisticAimMathTests();
         Console.WriteLine($"regression: {passed} passed, {failed} failed"); return failed == 0 ? 0 : 1;
     }
 }

@@ -6,6 +6,7 @@ using SAIN.Helpers;
 using SAIN.Preset.Shared.Components.RotationController;
 using SAIN.Preset.Shared.GlobalSettings;
 using SAIN.SAINComponent.Classes.EnemyClasses;
+using SAIN.SAINComponent.Classes.WeaponFunction;
 using SAIN.Types.TurnSmoothing;
 using UnityEngine;
 
@@ -368,74 +369,25 @@ public class PlayerMovementController
 
     public static class Util
     {
+        /// <summary>
+        /// Aim offset = drop (computed by the caller, BallisticAimMath: drag-aware or the old closed form, x slider) straight up
+        /// + lead (target velocity x distance / muzzle speed, never scaled by the slider).
+        /// </summary>
         public static Vector3 CalculateBallisticOffset(
             Vector3 weaponRoot,
             Vector3 targetPosition,
             Vector3 playerVelocity,
-            float muzzleVelocity,
-            float gravity = 9.81f
+            float dropOffsetMeters,
+            float muzzleVelocity
         )
         {
-            // Basic vector from shooter to target
             Vector3 displacement = targetPosition - weaponRoot;
-            float horizontalDistance = new Vector3(displacement.x, 0, displacement.z).magnitude;
-
-            // Target is directly above/below, no ballistic correction needed
-            Vector3 bulletDropOffset =
-                horizontalDistance < 0.01f ? Vector3.zero : CalculateSimpleBallisticOffset(displacement, muzzleVelocity, gravity);
-            Vector3 leadOffset = playerVelocity * (displacement.magnitude / muzzleVelocity);
+            Vector3 bulletDropOffset = Vector3.up * dropOffsetMeters;
+            Vector3 leadOffset = playerVelocity * BallisticAimMath.LeadTimeSeconds(displacement.magnitude, muzzleVelocity);
             //DebugGizmos.DrawLine(targetPosition, targetPosition + playerVelocity, Color.blue, 0.015f, 5f);
             //DebugGizmos.DrawLine(targetPosition, targetPosition + leadOffset, Color.green, 0.015f, 5f);
             DebugGizmos.DrawLine(targetPosition, targetPosition + leadOffset + bulletDropOffset, Color.green, 0.015f, 5f);
             return bulletDropOffset + leadOffset;
-        }
-
-        private static Vector3 CalculateSimpleBallisticOffset(Vector3 displacement, float muzzleVelocity, float gravity)
-        {
-            var horizontalDistance = new Vector3(displacement.x, 0, displacement.z).magnitude;
-            var heightDifference = displacement.y;
-
-            // Calculate time of flight using quadratic formula
-            var timeOfFlight = CalculateTimeOfFlight(horizontalDistance, heightDifference, muzzleVelocity, gravity);
-
-            if (timeOfFlight <= 0)
-            {
-                // No valid solution (target too far or velocity too low)
-                return Vector3.zero;
-            }
-
-            // Calculate vertical drop
-            var verticalDrop = 0.5f * gravity * timeOfFlight * timeOfFlight;
-
-            // Return the upward offset needed to compensate for drop
-            return new Vector3(0, verticalDrop, 0);
-        }
-
-        private static float CalculateTimeOfFlight(float horizontalDistance, float heightDifference, float muzzleVelocity, float gravity)
-        {
-            // For a given horizontal distance and height difference,
-            // solve for the time using the kinematic equation
-
-            // We assume optimal launch angle for maximum range
-            var discriminant =
-                muzzleVelocity * muzzleVelocity * muzzleVelocity * muzzleVelocity
-                - gravity * (gravity * horizontalDistance * horizontalDistance + 2 * heightDifference * muzzleVelocity * muzzleVelocity);
-
-            if (discriminant < 0)
-            {
-                // No real solution - target is unreachable
-                return -1f;
-            }
-
-            // Calculate the optimal launch angle
-            var tanTheta = (muzzleVelocity * muzzleVelocity - Mathf.Sqrt(discriminant)) / (gravity * horizontalDistance);
-            var launchAngle = Mathf.Atan(tanTheta);
-
-            // Calculate horizontal velocity component
-            var horizontalVelocity = muzzleVelocity * Mathf.Cos(launchAngle);
-
-            // Time of flight
-            return horizontalDistance / horizontalVelocity;
         }
     }
 }

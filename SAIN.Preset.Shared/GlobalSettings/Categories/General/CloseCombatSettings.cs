@@ -505,4 +505,24 @@ public class CloseCombatSettings : SAINSettingsBase<CloseCombatSettings>, ISAINS
     [Name("Skip Scavs")]
     [Description("Scavs keep vanilla behaviour for everything above. PMCs, bosses, followers, Goons, rogues, raiders and faction bots get it.")]
     public bool PmcOnly = true;
+
+    [DataMember]
+    [Name("Bot Bullets Fall (Gravity)")]
+    [Description("SAIN bots' bullets fall with normal gravity, like player bullets. EFT gives AI bullets drag only, no gravity (grenade launchers excepted). With this on, the aim compensation below uses the real flight (speed, weight, drag) to aim up just enough. Fika: clients already draw bot bullets with gravity, so what you see then matches what hits. Vanilla (non-SAIN) bots are not changed. Off = EFT default. Default OFF, not game-tested.")]
+    [NewIn("Remix7.6")]
+    public bool BotBulletGravity = false;
+
+    [DataMember]
+    [Name("Bullet Drop Aim Compensation")]
+    [Description("How far above the target bots aim to make up for bullet drop. 1 = full. With 'Bot Bullets Fall' ON it is physics-correct (9x19 PST at 200 m: ~2.0 m up; 5.56 M855 at 300 m: ~0.74 m). With it OFF the old SAIN formula is used, but bullets don't fall, so anything above 0 makes bots shoot high (350 m/s: ~0.4 m at 100 m, 1.6 m at 200 m); 0 = aim straight. Lead on moving targets is not affected. Not game-tested.")]
+    [MinMax(0f, 1.5f, 100f)]
+    [NewIn("Remix7.6")]
+    public float AimDropCompensation = 1f;
+
+    [DataMember]
+    [Name("Bullet Drop Aim Randomization")]
+    [Description("Makes the bullet drop aim compensation above less exact. Each bot multiplies its drop offset by a random amount between 1 - this and 1 + this (0.3 = 70% to 130%), re-rolled when it starts aiming at an enemy and every 3 s while it keeps aiming. Works with 'Bot Bullets Fall' on or off. Lead on moving targets is not affected. 0 = off (exact, as before). Not game-tested.")]
+    [MinMax(0f, 1f, 100f)]
+    [NewIn("Remix7.6")]
+    public float AimDropRandomization = 0f;
 }
