@@ -299,12 +299,12 @@ public class BotSpawnController : BotManagerBase
                     botComponent.Dispose();
                 }
                 BotDictionary.Remove(botOwner.ProfileId);
-                if (botOwner.TryGetComponent(out BotComponent component) && botComponent != null)
+                if (botOwner.TryGetComponent(out BotComponent component) && !ReferenceEquals(component, botComponent) && !component.IsDisposed)
                 {
-                    OnBotRemoved?.Invoke(botComponent);
-                    SAINBots.Remove(botComponent);
-                    BotGroup1.Remove(botComponent);
-                    BotGroup2.Remove(botComponent);
+                    OnBotRemoved?.Invoke(component);
+                    SAINBots.Remove(component);
+                    BotGroup1.Remove(component);
+                    BotGroup2.Remove(component);
 
                     component.Dispose();
                 }

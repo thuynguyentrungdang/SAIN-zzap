@@ -11,10 +11,8 @@ namespace SAIN;
 
 public static class SAINEnableClass
 {
-    static SAINEnableClass()
-    {
-        GameWorld.OnDispose += Clear;
-    }
+    // Raid-end Clear() is called from PlayerStyleSavePatch (GameWorld.Dispose prefix). A static-ctor subscription to
+    // GameWorld.OnDispose only worked for raid 1: EFT nulls that event at the end of every Dispose.
 
     private static readonly HashSet<string> _excludedBots = [];
     private static readonly HashSet<string> _enabledBots = [];
@@ -113,7 +111,7 @@ public static class SAINEnableClass
         return false;
     }
 
-    private static void Clear()
+    public static void Clear()
     {
         _excludedBots.Clear();
         _enabledBots.Clear();

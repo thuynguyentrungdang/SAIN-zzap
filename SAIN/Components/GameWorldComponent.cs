@@ -132,24 +132,76 @@ public class GameWorldComponent : MonoBehaviour
     {
         if (_activated)
         {
-            ExtractFinder.ManualUpdate(CurrentTime, DeltaTime);
-            Doors.ManualUpdate(CurrentTime, DeltaTime);
-            Location.ManualUpdate(CurrentTime, DeltaTime);
-            findSpawnPointMarkers();
-            HashSet<PlayerComponent> players = PlayerTracker?.AlivePlayerArray;
-            if (players != null && players.Count > 0)
+            // Each source is guarded on its own: WorldTick runs this before the bot tick, so an unguarded throw here
+            // would skip every bot's tick that frame (every frame if it persists). Plain try/catch, no closures.
+            try
             {
-                foreach (PlayerComponent Player in players)
+                ExtractFinder.ManualUpdate(CurrentTime, DeltaTime);
+            }
+            catch (Exception ex)
+            {
+                ReportTickFault(1, "ExtractFinder", ex);
+            }
+            try
+            {
+                Doors.ManualUpdate(CurrentTime, DeltaTime);
+            }
+            catch (Exception ex)
+            {
+                ReportTickFault(2, "Doors", ex);
+            }
+            try
+            {
+                Location.ManualUpdate(CurrentTime, DeltaTime);
+            }
+            catch (Exception ex)
+            {
+                ReportTickFault(4, "Location", ex);
+            }
+            try
+            {
+                findSpawnPointMarkers();
+            }
+            catch (Exception ex)
+            {
+                ReportTickFault(8, "SpawnPointMarkers", ex);
+            }
+            try
+            {
+                HashSet<PlayerComponent> players = PlayerTracker?.AlivePlayerArray;
+                if (players != null && players.Count > 0)
                 {
-                    if (Player != null)
+                    foreach (PlayerComponent Player in players)
                     {
-                        Player.ManualUpdate(CurrentTime, DeltaTime);
+                        if (Player != null)
+                        {
+                            Player.ManualUpdate(CurrentTime, DeltaTime);
+                        }
                     }
-                }
 
-                TickSoundCaches(players, CurrentTime);
+                    TickSoundCaches(players, CurrentTime);
+                }
+            }
+            catch (Exception ex)
+            {
+                ReportTickFault(16, "Players", ex);
             }
         }
+    }
+
+    // One bit per guarded tick source, so each fault is logged once per raid (this component lives one raid).
+    private int _tickFaultMask;
+
+    private void ReportTickFault(int bit, string source, Exception ex)
+    {
+        if ((_tickFaultMask & bit) != 0)
+        {
+            return;
+        }
+        _tickFaultMask |= bit;
+        Logger.LogWarning(
+            $"[WorldTick] {source} tick threw - skipped so bot ticks continue. Logged once per raid. {ex}"
+        );
     }
 
     private const float _Sounds_PlayerCache_Interval = 1f / 30f;
@@ -308,8 +360,16 @@ public class GameWorldComponent : MonoBehaviour
         Location.Init();
     }
 
+    // Idempotent: runs from the GameWorld.Dispose prefix (PlayerStyleSavePatch) and still from OnDispose / Init failure.
+    private bool _destroyed;
+
     public void DestroyComponent()
     {
+        if (_destroyed)
+        {
+            return;
+        }
+        _destroyed = true;
         Instance = null;
         try
         {

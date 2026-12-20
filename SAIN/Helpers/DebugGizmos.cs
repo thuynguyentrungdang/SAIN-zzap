@@ -32,7 +32,8 @@ public class DebugGizmos
 {
     static DebugGizmos()
     {
-        GameWorld.OnDispose += ClearGizmos;
+        // ClearGizmos is called per raid from PlayerStyleSavePatch (GameWorld.Dispose prefix); EFT nulls
+        // GameWorld.OnDispose after every raid, so a static-ctor subscription only worked for raid 1.
         PresetHandler.OnPresetUpdated += PresetUpdated;
     }
 
@@ -375,7 +376,7 @@ public class DebugGizmos
         _gizmos.Add(new() { Label = obj });
     }
 
-    private static void ClearGizmos()
+    public static void ClearGizmos()
     {
         for (int i = 0; i < _gizmos.Count; i++)
         {

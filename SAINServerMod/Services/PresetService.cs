@@ -325,6 +325,21 @@ public sealed class PresetService(ModHelper modHelper, JsonFileStoreUtil jsonFil
         return upgraded;
     }
 
+    /// <summary>
+    /// True when both names map to the same custom preset file. A case-only rename ("Foo" -> "foo") writes the new name
+    /// over the old file on Windows/macOS, so deleting "the old one" afterwards would delete the saved preset.
+    /// </summary>
+    public bool IsSameCustomFile(string nameA, string nameB)
+    {
+        StringComparison comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        bool same = string.Equals(CustomPathFor(nameA), CustomPathFor(nameB), comparison);
+        if (same)
+        {
+            logger.Warning($"[SAIN] Preset '{nameA}' -> '{nameB}' is the same file on this OS; keeping it (not deleting the old name).");
+        }
+        return same;
+    }
+
     private string CustomPathFor(string name)
     {
         return Path.Combine(_root, JsonFileStoreUtil.SanitizeFileName(name) + ".json");

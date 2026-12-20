@@ -113,6 +113,7 @@ public sealed class SainPresetEditService(
             && !string.Equals(renamedFrom, bundle.Info.Name, StringComparison.Ordinal)
             && CustomExists(renamedFrom)
             && !PresetSavePolicy.IsProtected(renamedFrom)
+            && !presetService.IsSameCustomFile(renamedFrom, bundle.Info.Name)
         )
         {
             presetService.DeleteCustom(renamedFrom);
@@ -142,7 +143,7 @@ public sealed class SainPresetEditService(
     public async Task<string?> RenameAsync(string oldName, string newName)
     {
         newName = newName.Trim();
-        if (PresetSavePolicy.IsProtected(oldName) || PresetSavePolicy.IsProtected(newName) || newName.Length == 0 || CustomExists(newName))
+        if (PresetSavePolicy.IsProtected(oldName) || PresetSavePolicy.IsProtected(newName) || newName.Length == 0 || CustomExists(newName) || presetService.IsSameCustomFile(oldName, newName))
         {
             return null;
         }

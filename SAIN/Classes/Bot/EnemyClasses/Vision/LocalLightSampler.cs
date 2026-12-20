@@ -61,6 +61,8 @@ internal static class LocalLightSampler
     private static Light[] _discovered;
     private static int _cursor;
     private static float _nextScan;
+    private static float _retryAt;
+    private const float FaultBackoffSeconds = 30f;
     private static float _lastRequest = -1000f;
     private static int _lastAiFrame = -1;
     private static bool _ready;
@@ -121,12 +123,23 @@ internal static class LocalLightSampler
     /// <summary>Called once per world tick. Cheap no-op when the feature has not been asked for recently.</summary>
     public static void Tick(float now)
     {
-        if (now - _lastRequest > IdleSeconds)
+        if (Time.unscaledTime < _retryAt || now - _lastRequest > IdleSeconds)
         {
             return;
         }
-        RefreshFixtures(now);
-        MeasurePendingAi(now);
+        try
+        {
+            RefreshFixtures(now);
+            MeasurePendingAi(now);
+        }
+        catch (Exception)
+        {
+            // Drop the half-built state (readings go back to "unknown" = no effect) and back off 30 s of real time so a
+            // persistent fault cannot throw every frame. Rethrown once so the caller logs the real exception.
+            Clear();
+            _retryAt = Time.unscaledTime + FaultBackoffSeconds;
+            throw;
+        }
     }
 
     public static void Clear()
@@ -138,6 +151,7 @@ internal static class LocalLightSampler
         _discovered = null;
         _cursor = 0;
         _nextScan = 0f;
+        _retryAt = 0f;
         _lastRequest = -1000f;
         _lastAiFrame = -1;
         _ready = false;

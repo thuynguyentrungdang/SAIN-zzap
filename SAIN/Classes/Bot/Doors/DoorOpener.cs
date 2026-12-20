@@ -451,7 +451,7 @@ public class DoorOpener : BotComponentClassBase
                 //Logger.LogDebug($"Failed to find door, but we hit something on [PlayerStaticDoorMask] [{hit.collider.name}]");
             }
         }
-        if (Physics.SphereCast(ray, SPHERECAST_RADIUS, out hit, SPHERECAST_DISTANCE, LayersMaskController.DoorLayer))
+        if (Physics.SphereCast(ray, SPHERECAST_RADIUS, out hit, SPHERECAST_DISTANCE, 1 << LayersMaskController.DoorLayer))
         {
             DebugGizmos.DrawLine(ray.origin, hit.point, Color.red, 0.25f, 30f, true);
             if (FindDoorFromCollider(hit.collider, out data, out index, doors))

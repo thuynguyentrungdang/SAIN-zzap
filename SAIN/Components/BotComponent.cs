@@ -575,8 +575,24 @@ public class BotComponent : BotComponentBase, ISPlayer
         }
     }
 
+    private bool _disposed;
+    public bool IsDisposed => _disposed;
+    private static bool _loggedRepeatDispose;
+
     public override void Dispose()
     {
+        // from SAIN-4.6 fork review: Dispose is reachable from several paths (failed init, RemoveBot), run it once
+        if (_disposed)
+        {
+            if (!_loggedRepeatDispose)
+            {
+                _loggedRepeatDispose = true;
+                Logger.LogWarning($"BotComponent.Dispose called again for [{ProfileId}], ignored (first occurrence logged only)");
+            }
+            return;
+        }
+        _disposed = true;
+
         base.Dispose();
         BotActivation?.SetActive(false);
         StopAllCoroutines();

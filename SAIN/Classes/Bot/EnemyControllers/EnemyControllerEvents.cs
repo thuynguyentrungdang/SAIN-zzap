@@ -74,6 +74,12 @@ public class EnemyControllerEvents : BotSubClass<SAINEnemyController>, IBotClass
     {
         if (enemy != null)
         {
+            // from SAIN-4.6 fork review: unsubscribe OnPlayerDead added in EnemyAdded (leak + double OnEnemyKilled on re-add)
+            if (enemy.EnemyPlayer != null)
+            {
+                enemy.EnemyPlayer.OnPlayerDead -= enemyKilled;
+            }
+
             enemy.Events.OnEnemyHeard -= enemyHeard;
             enemy.Events.OnEnemyKnownChanged.OnToggle -= enemyKnownChanged;
             enemy.Events.OnEnemyShot -= enemyHit;

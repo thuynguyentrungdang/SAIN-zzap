@@ -253,20 +253,12 @@ public class CoverAnalyzer(BotComponent bot) : BotBase(bot)
 
     public static bool IsPositionNearLineSegment(Vector3 position, Vector3 start, Vector3 end, float maxDistanceSqr)
     {
-        // Direction vector from start to end
-        Vector3 lineDir = end - start;
-        float lineLength = lineDir.sqrMagnitude;
-        if (lineLength < 0.01f)
-        {
-            return (position - start).magnitude <= maxDistanceSqr;
-        }
-
-        // Project position onto the line (clamped to segment)
-        float t = Vector3.Dot(position - start, lineDir.normalized) / lineLength;
-        t = Mathf.Clamp01(t); // Clamp between 0 and 1 for segment
-
-        Vector3 closestPoint = start + t * lineDir;
-        float dist = (position - closestPoint).sqrMagnitude;
+        // Was dot(p - s, dir.normalized) / |dir|^2 (off by 1/length, so paths through the enemy passed) and a
+        // magnitude-vs-squared compare for short segments. Math now lives in SegmentMath (unit-tested).
+        float dist = SegmentMath.SqrDistancePointToSegment(
+            position.x, position.y, position.z,
+            start.x, start.y, start.z,
+            end.x, end.y, end.z);
 
         return dist <= maxDistanceSqr;
     }

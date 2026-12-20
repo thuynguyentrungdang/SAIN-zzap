@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using SAIN.Helpers;
 using SAIN.Models.Enums;
@@ -38,33 +39,62 @@ public class VisionRaycastJob : BotManagerBase
         yield return wait;
         while (BotController != null && !_disposed)
         {
-            HashSet<BotComponent> bots = BotController.BotSpawnController?.SAINBots;
-            if (bots != null && bots.Count > 0)
+            // C# cannot yield inside a try that has a catch, so the cycle is two guarded segments around the yield.
+            // A throw used to end this coroutine for good (vision dead for every bot until raid end, TempJob arrays
+            // leaked); now it is logged once per raid, the arrays/handle are cleaned up and the loop carries on.
+            int enemyCount = 0;
+            bool scheduled = false;
+            try
             {
-                FindEnemies(bots, _enemies);
-                int enemyCount = _enemies.Count;
-                if (enemyCount > 0)
+                HashSet<BotComponent> bots = BotController.BotSpawnController?.SAINBots;
+                if (bots != null && bots.Count > 0)
                 {
-                    int totalParts = 0;
-                    for (int i = 0; i < enemyCount; i++)
+                    FindEnemies(bots, _enemies);
+                    enemyCount = _enemies.Count;
+                    if (enemyCount > 0)
                     {
-                        totalParts += _enemies[i].Vision.EnemyParts.PartsArray.Length;
+                        int totalParts = 0;
+                        for (int i = 0; i < enemyCount; i++)
+                        {
+                            totalParts += _enemies[i].Vision.EnemyParts.PartsArray.Length;
+                        }
+                        int totalRaycasts = totalParts * RAYCAST_CHECKS;
+
+                        _hits = new NativeArray<RaycastHit>(totalRaycasts, Allocator.TempJob);
+                        _commands = new NativeArray<RaycastCommand>(totalRaycasts, Allocator.TempJob);
+
+                        CreateCommands(_commands, enemyCount);
+                        _handle = RaycastCommand.ScheduleBatch(_commands, _hits, 32);
+                        scheduled = true;
                     }
-                    int totalRaycasts = totalParts * RAYCAST_CHECKS;
+                }
+            }
+            catch (Exception ex)
+            {
+                scheduled = false;
+                ReportFault("schedule", ex);
+                ReleaseBatch();
+            }
 
-                    NativeArray<RaycastHit> hits = new(totalRaycasts, Allocator.TempJob);
-                    NativeArray<RaycastCommand> commands = new(totalRaycasts, Allocator.TempJob);
+            if (scheduled)
+            {
+                yield return null;
 
-                    CreateCommands(commands, enemyCount);
-                    _handle = RaycastCommand.ScheduleBatch(commands, hits, 32);
-
-                    yield return null;
-
+                try
+                {
                     _handle.Complete();
-                    AnalyzeHits(hits, commands, enemyCount);
-
-                    hits.Dispose();
-                    commands.Dispose();
+                    if (!_disposed)
+                    {
+                        AnalyzeHits(_hits, _commands, enemyCount);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ReportFault("read", ex);
+                }
+                finally
+                {
+                    ReleaseBatch();
                 }
             }
 
@@ -118,6 +148,7 @@ public class VisionRaycastJob : BotManagerBase
         {
             _handle.Complete();
         }
+        ReleaseBatch();
 
         _enemies.Clear();
         _colliderTypes.Clear();
@@ -125,6 +156,41 @@ public class VisionRaycastJob : BotManagerBase
     }
 
     private JobHandle _handle;
+    private NativeArray<RaycastHit> _hits;
+    private NativeArray<RaycastCommand> _commands;
+    private readonly HashSet<string> _faultsReported = [];
+
+    // Completes the job and frees the TempJob arrays. Safe to call twice and after a partial setup.
+    private void ReleaseBatch()
+    {
+        try
+        {
+            _handle.Complete();
+        }
+        catch (Exception ex)
+        {
+            ReportFault("release", ex);
+        }
+        if (_hits.IsCreated)
+        {
+            _hits.Dispose();
+        }
+        if (_commands.IsCreated)
+        {
+            _commands.Dispose();
+        }
+        _hits = default;
+        _commands = default;
+    }
+
+    // First fault per stage per raid only (this object lives one raid); the full exception, never silent.
+    private void ReportFault(string stage, Exception ex)
+    {
+        if (_faultsReported.Add(stage))
+        {
+            Logger.LogWarning($"[SAIN] Vision raycast job threw in its {stage} step - skipped, job keeps running: {ex}");
+        }
+    }
 
     private void CreateCommands(NativeArray<RaycastCommand> raycastCommands, int enemyCount)
     {

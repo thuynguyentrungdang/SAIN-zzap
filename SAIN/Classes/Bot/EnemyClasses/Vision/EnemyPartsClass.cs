@@ -8,7 +8,31 @@ public class EnemyPartsClass
     public EnemyPartsClass(PlayerComponent enemyPlayerComp)
     {
         CreatePartDatas(enemyPlayerComp);
-        PartsArray = [.. Parts.Values];
+        PartsArray = BuildPartsArray();
+    }
+
+    // Parts stay in Parts (aim code indexes it by EBodyPart); only parts with colliders are iterated/raycast, since
+    // EnemyPartDataClass.GetCollider indexes Colliders[_index] and throws on an empty list.
+    private EnemyPartDataClass[] BuildPartsArray()
+    {
+        int count = 0;
+        foreach (EnemyPartDataClass part in Parts.Values)
+        {
+            if (part.Colliders != null && part.Colliders.Count > 0)
+            {
+                count++;
+            }
+        }
+        EnemyPartDataClass[] array = new EnemyPartDataClass[count];
+        int index = 0;
+        foreach (EnemyPartDataClass part in Parts.Values)
+        {
+            if (part.Colliders != null && part.Colliders.Count > 0)
+            {
+                array[index++] = part;
+            }
+        }
+        return array;
     }
 
     public bool CanBeSeen { get; private set; }

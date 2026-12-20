@@ -481,9 +481,13 @@ public class Squad
 
     public void Dispose()
     {
+        // Unsubscribe first: the static event would keep a half disposed squad alive if anything below throws
+        PresetHandler.OnPresetUpdated -= updateSettings;
+
         if (MemberInfos.Count > 0)
         {
-            foreach (var id in MemberInfos.Keys)
+            // RemoveMember mutates MemberInfos, so walk a snapshot of the keys (Dispose runs once per squad per raid)
+            foreach (var id in new List<string>(MemberInfos.Keys))
             {
                 RemoveMember(id);
             }
@@ -494,7 +498,6 @@ public class Squad
             BotsGroup.OnMemberRemove -= removeMember;
         }
 
-        PresetHandler.OnPresetUpdated -= updateSettings;
         MemberInfos.Clear();
         Members.Clear();
     }

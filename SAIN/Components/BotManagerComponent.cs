@@ -95,15 +95,81 @@ public class BotManagerComponent : MonoBehaviour
 
     public void ManualUpdate(float currentTime, float deltaTime)
     {
-        BotSpawnController.ManualUpdate(currentTime, deltaTime);
-        BotExtractManager.Update(currentTime, deltaTime);
-        TimeVision.Update(currentTime, deltaTime);
-        WeatherVision.Update(currentTime, deltaTime);
-        BotSquads.Update(currentTime, deltaTime);
-        PlayerStyle?.Update();
-        SAIN.SAINComponent.Classes.EnemyClasses.LocalLightSampler.Tick(currentTime);
-        SAIN.SAINComponent.Classes.Tactics.CorpseDecalRelease.Tick();
-        SAIN.Patches.Generic.UnprocessedDeathRescue.Tick();
+        // Each pre-loop tick is guarded on its own: an unguarded throw here skips every bot's tick that frame (every
+        // frame if it persists). Plain try/catch, no closures, so the hot path allocates nothing.
+        try
+        {
+            BotSpawnController.ManualUpdate(currentTime, deltaTime);
+        }
+        catch (Exception ex)
+        {
+            ReportPreLoopFault(1, "BotSpawnController", ex);
+        }
+        try
+        {
+            BotExtractManager.Update(currentTime, deltaTime);
+        }
+        catch (Exception ex)
+        {
+            ReportPreLoopFault(2, "BotExtractManager", ex);
+        }
+        try
+        {
+            TimeVision.Update(currentTime, deltaTime);
+        }
+        catch (Exception ex)
+        {
+            ReportPreLoopFault(4, "TimeVision", ex);
+        }
+        try
+        {
+            WeatherVision.Update(currentTime, deltaTime);
+        }
+        catch (Exception ex)
+        {
+            ReportPreLoopFault(8, "WeatherVision", ex);
+        }
+        try
+        {
+            BotSquads.Update(currentTime, deltaTime);
+        }
+        catch (Exception ex)
+        {
+            ReportPreLoopFault(16, "BotSquads", ex);
+        }
+        try
+        {
+            PlayerStyle?.Update();
+        }
+        catch (Exception ex)
+        {
+            ReportPreLoopFault(32, "PlayerStyle", ex);
+        }
+        try
+        {
+            SAIN.SAINComponent.Classes.EnemyClasses.LocalLightSampler.Tick(currentTime);
+        }
+        catch (Exception ex)
+        {
+            // LocalLightSampler.Tick already cleared itself and started its 30 s backoff before rethrowing.
+            ReportPreLoopFault(64, "LocalLightSampler (cleared, 30 s backoff)", ex);
+        }
+        try
+        {
+            SAIN.SAINComponent.Classes.Tactics.CorpseDecalRelease.Tick();
+        }
+        catch (Exception ex)
+        {
+            ReportPreLoopFault(128, "CorpseDecalRelease", ex);
+        }
+        try
+        {
+            SAIN.Patches.Generic.UnprocessedDeathRescue.Tick();
+        }
+        catch (Exception ex)
+        {
+            ReportPreLoopFault(256, "UnprocessedDeathRescue", ex);
+        }
 
         HashSet<BotComponent> BotsArray = BotSpawnController.SAINBots;
         foreach (BotComponent BotComponent in BotsArray)
@@ -184,6 +250,21 @@ public class BotManagerComponent : MonoBehaviour
 
     // Instance ids, so a bot is named once rather than once a frame.
     private readonly HashSet<int> _reportedBotFaults = [];
+
+    // One bit per pre-loop tick source: logged once per raid (this component lives one raid).
+    private int _preLoopFaultMask;
+
+    private void ReportPreLoopFault(int bit, string source, Exception ex)
+    {
+        if ((_preLoopFaultMask & bit) != 0)
+        {
+            return;
+        }
+        _preLoopFaultMask |= bit;
+        Logger.LogWarning(
+            $"SAIN pre-bot tick '{source}' threw - skipped so the bot ticks still run. Logged once per raid. {ex}"
+        );
+    }
 
     public void Dispose()
     {

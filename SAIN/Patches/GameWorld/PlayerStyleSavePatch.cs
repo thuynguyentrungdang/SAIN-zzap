@@ -18,7 +18,7 @@ public class PlayerStyleSavePatch : ModulePatch
     }
 
     [PatchPrefix]
-    public static void PatchPrefix()
+    public static void PatchPrefix(EFT.GameWorld __instance)
     {
         try
         {
@@ -36,6 +36,37 @@ public class PlayerStyleSavePatch : ModulePatch
         catch (System.Exception ex)
         {
             Logger.LogWarning($"[PlayerStyle] save at GameWorld.Dispose failed: {ex}");
+        }
+        // Per-raid teardown. EFT raises GameWorld.OnDispose on the last line of Dispose and nulls it afterwards, so
+        // once-only static subscriptions only worked for raid 1 and an earlier throw skipped it entirely. All idempotent.
+        try
+        {
+            // QC: Dispose also runs for the hideout world; only tear down the world this component belongs to.
+            var gwc = SAIN.Components.GameWorldComponent.Instance;
+            if (gwc != null && (gwc.GameWorld == null || ReferenceEquals(gwc.GameWorld, __instance)))
+            {
+                gwc.DestroyComponent();
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Logger.LogWarning($"[Teardown] GameWorldComponent destroy at GameWorld.Dispose failed: {ex}");
+        }
+        try
+        {
+            SAINEnableClass.Clear();
+        }
+        catch (System.Exception ex)
+        {
+            Logger.LogWarning($"[Teardown] SAINEnableClass clear at GameWorld.Dispose failed: {ex}");
+        }
+        try
+        {
+            SAIN.Helpers.DebugGizmos.ClearGizmos();
+        }
+        catch (System.Exception ex)
+        {
+            Logger.LogWarning($"[Teardown] DebugGizmos clear at GameWorld.Dispose failed: {ex}");
         }
     }
 }
