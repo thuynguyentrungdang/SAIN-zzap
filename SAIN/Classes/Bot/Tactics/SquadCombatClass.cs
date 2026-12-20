@@ -73,6 +73,25 @@ public class SquadCombatClass : BotComponentClassBase
     /// <summary>zzap (2026-11-04): squad combat on for this bot - its bot type's switch, else the ZZAP tab's.</summary>
     private bool TacticsOn => SAINZzapBotSettings.Allows(Bot.Info.Zzap?.SquadCombat ?? EZzapToggle.Global, Settings.Enabled);
 
+    /// <summary>
+    /// SAIN-4.6 fork idea (Performance.SkipTacticsVsFarAI, default off): enemy is AI and no human near -> every decide hook of squad
+    /// combat answers "not applicable" and a running session is ended, so SAIN's own decision runs.
+    /// </summary>
+    private bool AiGated(Enemy enemy, out string reason)
+    {
+        if (!TacticAiGate.Blocks(Bot, enemy))
+        {
+            reason = string.Empty;
+            return false;
+        }
+        if (_session != null)
+        {
+            End("aiFarFromHuman");
+        }
+        reason = "aiFarFromHuman";
+        return true;
+    }
+
     private static SquadCombatSettings Settings
     {
         get { return GlobalSettingsClass.Instance.General.SquadCombat; }
@@ -110,6 +129,10 @@ public class SquadCombatClass : BotComponentClassBase
     /// </summary>
     public bool ShallUse(Enemy enemy, out string reason)
     {
+        if (AiGated(enemy, out reason))
+        {
+            return false;
+        }
         if (_session != null)
         {
             if (enemy == null || enemy.EnemyProfileId != _session.EnemyId)
@@ -301,6 +324,10 @@ public class SquadCombatClass : BotComponentClassBase
     {
         reason = string.Empty;
         if (_session != null || !TacticsOn || !Settings.Trade)
+        {
+            return false;
+        }
+        if (AiGated(enemy, out reason))
         {
             return false;
         }
@@ -1122,6 +1149,10 @@ public class SquadCombatClass : BotComponentClassBase
         if (_session != null)
         {
             return false; // a running session is kept by ShallUse
+        }
+        if (AiGated(enemy, out reason))
+        {
+            return false;
         }
         float time = Time.time;
         if (!TacticsOn || !Settings.Maneuver || time < _nextManeuverCheck || time < _cooldownUntil)

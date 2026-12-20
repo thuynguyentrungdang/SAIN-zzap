@@ -161,6 +161,10 @@ public partial class DoorTacticClass : BotComponentClassBase
     /// </summary>
     public bool ShallUse(Enemy enemy, out string reason)
     {
+        if (AiGated(enemy, out reason))
+        {
+            return false;
+        }
         if (_session != null)
         {
             if (_session.Enemy != enemy)
@@ -201,6 +205,10 @@ public partial class DoorTacticClass : BotComponentClassBase
     /// <param name="shortHold">From a push that won't go through the doorway: hold 8-15s, then decide again.</param>
     public bool ShallHoldDoor(Enemy enemy, out string reason, bool shortHold = false)
     {
+        if (AiGated(enemy, out reason))
+        {
+            return false;
+        }
         if (_session != null)
         {
             return ShallUse(enemy, out reason);
@@ -221,6 +229,10 @@ public partial class DoorTacticClass : BotComponentClassBase
     /// </summary>
     public bool ShallClearOnSearch(Enemy enemy, out string reason)
     {
+        if (AiGated(enemy, out reason))
+        {
+            return false;
+        }
         if (_session != null)
         {
             return ShallUse(enemy, out reason);
@@ -244,6 +256,8 @@ public partial class DoorTacticClass : BotComponentClassBase
     /// </summary>
     public bool EnemyBehindDoor(Enemy enemy)
     {
+        // Deliberately not behind the AI gate: it is a plain geometry query, and EnemyDecisionClass uses a "false" answer to
+        // rush the enemy through the doorway instead of holding the door.
         if (enemy == null)
         {
             return false;
@@ -298,7 +312,30 @@ public partial class DoorTacticClass : BotComponentClassBase
         {
             return false;
         }
+        if (AiGated(enemy, out reason))
+        {
+            return false;
+        }
         return TryStartSupportRole(enemy, out reason);
+    }
+
+    /// <summary>
+    /// SAIN-4.6 fork idea (Performance.SkipTacticsVsFarAI, default off): enemy is AI and no human near -> every decide hook of this
+    /// tactic answers "not applicable" and a running session is ended, so SAIN's own decision runs. Cheap: one settings read when off.
+    /// </summary>
+    private bool AiGated(Enemy enemy, out string reason)
+    {
+        if (!TacticAiGate.Blocks(Bot, enemy))
+        {
+            reason = string.Empty;
+            return false;
+        }
+        if (_session != null)
+        {
+            End("aiFarFromHuman");
+        }
+        reason = "aiFarFromHuman";
+        return true;
     }
 
     private static readonly HashSet<string> _uncountedRejects = new() { "disabled", "personalityNoTactics", "enemyVisibleOrNull", "holdDoorDisabled" };
@@ -3238,6 +3275,15 @@ public partial class DoorTacticClass : BotComponentClassBase
         {
             // Failed to even get going: don't chain straight into the next door (one bot started 8 sessions in a row).
             _nextAllowedTime = time + FAIL_COOLDOWN;
+        }
+        if (resultKey == "aiFarFromHuman")
+        {
+            // Skip-tactics-vs-far-AI gate (Performance.SkipTacticsVsFarAI) ended this session, it was not used up: a human coming back
+            // must not find this door on a 60s cooldown or door tactics on the 8s global one. Short 5s/3s cooldown only (same as the
+            // third-party resume), not zero: the human-near test has no hysteresis, so a human standing at the range edge would
+            // otherwise restart and end the session about once a second. Only produced with the switch on.
+            _doorCooldowns[s.Door.Id] = time + 5f;
+            _nextAllowedTime = time + 3f;
         }
         if (!s.IsSupport && Settings.ResumeAfterThirdParty && IsThirdPartyResult(result) && s.Enemy != null)
         {

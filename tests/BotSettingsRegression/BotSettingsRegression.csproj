@@ -12,6 +12,8 @@
     <Compile Include="../../SAIN/Classes/Coverfinder/SegmentMath.cs" Link="Real/SegmentMath.cs" />
     <Compile Include="../../SAIN/Classes/Bot/EnemyClasses/Vision/LocalLightMath.cs" Link="Real/LocalLightMath.cs" />
     <Compile Include="../../SAIN/Classes/Bot/WeaponFunction/BallisticAimMath.cs" Link="Real/BallisticAimMath.cs" />
+    <Compile Include="../../SAIN/Classes/Bot/Tactics/TacticGateMath.cs" Link="Real/TacticGateMath.cs" />
+    <Compile Include="../../SAIN/Models/Direction/PairDirectionMath.cs" Link="Real/PairDirectionMath.cs" />
     <Compile Include="../../SAIN/Preset/GlobalSettings/Categories/BigBrain/EBrain.cs" Link="Real/AIBrains.cs" />
   </ItemGroup>
 </Project>

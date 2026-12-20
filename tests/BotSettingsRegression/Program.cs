@@ -131,6 +131,8 @@ partial class Program
         SegmentMathTests();
         LocalLightMathTests();
         BallisticAimMathTests();
+        TacticGateTests();
+        PairDirectionMathTests();
         Console.WriteLine($"regression: {passed} passed, {failed} failed"); return failed == 0 ? 0 : 1;
     }
 }

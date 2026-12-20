@@ -54,4 +54,30 @@ public class PerformanceSettings : SAINSettingsBase<PerformanceSettings>, ISAINS
     [Description("How long a character has to be dead before its blood/bullet-hole textures are freed.")]
     [MinMax(0f, 300f, 1f)]
     public float FreeCorpseDecalsDelay = 30f;
+
+    [DataMember]
+    [Name("Skip Combat Tactics Vs Far AI")]
+    [Description(
+        "SAIN-4.6 fork idea, off by default. On = the combat tactics (door tactics, reposition, squad combat) are skipped while a bot's enemy is another AI "
+            + "and no human player is within the 'Far' range of Limit SAIN Function in AI vs AI. SAIN's plain decision logic runs instead. "
+            + "Saves CPU on AI fights nobody can see; those fights play out less cleverly. Does nothing if all tactics are off."
+    )]
+    public bool SkipTacticsVsFarAI = false;
+
+    [DataMember]
+    [Name("Throttle Enemy Place Checks")]
+    [Description(
+        "SAIN-4.6 fork idea, off by default. Off = the last-known / last-heard place checks (distance + line of sight to each remembered enemy spot) run every frame. "
+            + "On = at most about 8 times per second of real time. Saves CPU with many bots; the 'seen' / 'arrived' flags of remembered spots update up to 0.1 s later."
+    )]
+    public bool ThrottleEnemyPlaceChecks = false;
+
+    [DataMember]
+    [Name("Enemy Place Check Sees Full Distance")]
+    [Description(
+        "Bug fix, off by default because it changes behaviour. The line-of-sight test for remembered enemy spots only looked at the first metre between the bot's eyes "
+            + "and the spot, so spots behind walls counted as visible and bots often 'saw' a spot they could not see. On = the whole way is checked, so such spots stay unvisited "
+            + "and bots search them. Bots search more; costs a little more raycast work."
+    )]
+    public bool EnemyPlaceFullLengthRay = false;
 }

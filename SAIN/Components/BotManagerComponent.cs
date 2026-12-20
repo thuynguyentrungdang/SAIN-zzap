@@ -213,6 +213,16 @@ public class BotManagerComponent : MonoBehaviour
     {
         // zzap: last-chance save of the player style record if neither dispose path ran.
         PlayerStyle?.Dispose();
+        // Persistent raycast buffers: all three job Dispose methods are idempotent, so this is safe after the normal Dispose.
+        try
+        {
+            BotJobs?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"SAIN BotJobs dispose in OnDestroy threw: {ex}");
+        }
+        SAIN.SAINComponent.Classes.Tactics.TacticAiGate.Clear();
         SAIN.SAINComponent.Classes.Tactics.OwnGrenadeTracker.Clear();
         SAIN.SAINComponent.Classes.EnemyClasses.LocalLightSampler.Clear();
         SAIN.SAINComponent.Classes.WeaponFunction.DroppedMagazineRecovery.Clear();

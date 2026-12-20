@@ -1520,5 +1520,31 @@ public static class KoreanSettingText
         { "How far above the target bots aim to make up for bullet drop. 1 = full. With 'Bot Bullets Fall' ON it is physics-correct (9x19 PST at 200 m: ~2.0 m up; 5.56 M855 at 300 m: ~0.74 m). With it OFF the old SAIN formula is used, but bullets don't fall, so anything above 0 makes bots shoot high (350 m/s: ~0.4 m at 100 m, 1.6 m at 200 m); 0 = aim straight. Lead on moving targets is not affected. Not game-tested.", "탄 낙차를 메우려고 봇이 목표보다 얼마나 위를 조준할지. 1 = 전부. '봇 탄 낙하'를 켜면 물리적으로 정확(9x19 PST 200 m: 약 2.0 m 위, 5.56 M855 300 m: 약 0.74 m). 끄면 기존 SAIN 공식을 쓰지만 탄이 떨어지지 않으므로 0보다 크면 봇이 위로 빗나감(350 m/s: 100 m에서 약 0.4 m, 200 m에서 1.6 m). 0 = 똑바로 조준. 움직이는 목표 리드는 영향 없음. 게임 시험 전." },
         { "Bullet Drop Aim Randomization", "탄 낙차 조준 무작위화" },
         { "Makes the bullet drop aim compensation above less exact. Each bot multiplies its drop offset by a random amount between 1 - this and 1 + this (0.3 = 70% to 130%), re-rolled when it starts aiming at an enemy and every 3 s while it keeps aiming. Works with 'Bot Bullets Fall' on or off. Lead on moving targets is not affected. 0 = off (exact, as before). Not game-tested.", "위의 탄 낙차 조준 보정을 덜 정확하게 함. 봇마다 낙차 보정값에 1 - 이 값 ~ 1 + 이 값 사이의 무작위 배수를 곱함(0.3 = 70%~130%). 적을 조준하기 시작할 때와 계속 조준하는 동안 3초마다 다시 뽑음. '봇 탄 낙하' 켬/끔 모두 적용. 움직이는 목표 리드는 영향 없음. 0 = 끔(이전처럼 정확). 게임 시험 전." },
+        // PerformanceSettings (SAIN-4.6 fork perf port)
+        { "Skip Combat Tactics Vs Far AI", "멀리 있는 AI 상대로 전술 생략" },
+        {
+            "SAIN-4.6 fork idea, off by default. On = the combat tactics (door tactics, reposition, squad combat) are skipped while a bot's enemy is another AI "
+                + "and no human player is within the 'Far' range of Limit SAIN Function in AI vs AI. SAIN's plain decision logic runs instead. "
+                + "Saves CPU on AI fights nobody can see; those fights play out less cleverly. Does nothing if all tactics are off.",
+            "SAIN-4.6 포크 아이디어, 기본 꺼짐. 켜면 봇의 적이 다른 AI이고 'AI끼리 싸울 때 SAIN 기능 제한'의 '먼 거리' 안에 사람 플레이어가 없을 때 "
+                + "전투 전술(문 전술, 위치 재조정, 분대 전투)을 건너뛰고 SAIN 기본 판단만 사용함. "
+                + "아무도 못 보는 AI 간 전투의 CPU를 아끼지만 그 전투는 덜 영리해짐. 전술이 모두 꺼져 있으면 아무 효과 없음."
+        },
+        { "Throttle Enemy Place Checks", "적 위치 확인 빈도 제한" },
+        {
+            "SAIN-4.6 fork idea, off by default. Off = the last-known / last-heard place checks (distance + line of sight to each remembered enemy spot) run every frame. "
+                + "On = at most about 8 times per second of real time. Saves CPU with many bots; the 'seen' / 'arrived' flags of remembered spots update up to 0.1 s later.",
+            "SAIN-4.6 포크 아이디어, 기본 꺼짐. 끄면 기억 중인 적의 마지막 위치/소리 위치 확인(거리 + 시야선)이 매 프레임 실행됨. "
+                + "켜면 실시간 기준 초당 최대 약 8번. 봇이 많을 때 CPU를 아끼며, 기억 위치의 '목격' / '도착' 표시가 최대 0.1초 늦게 갱신됨."
+        },
+        { "Enemy Place Check Sees Full Distance", "적 위치 확인 시야선 전체 거리" },
+        {
+            "Bug fix, off by default because it changes behaviour. The line-of-sight test for remembered enemy spots only looked at the first metre between the bot's eyes "
+                + "and the spot, so spots behind walls counted as visible and bots often 'saw' a spot they could not see. On = the whole way is checked, so such spots stay unvisited "
+                + "and bots search them. Bots search more; costs a little more raycast work.",
+            "버그 수정, 동작이 바뀌므로 기본 꺼짐. 기억 중인 적 위치의 시야선 검사가 봇 눈에서 그 위치까지 첫 1m만 확인해서 벽 뒤 위치도 보이는 것으로 처리되었고 "
+                + "봇이 보지 못한 위치를 봤다고 여기는 일이 잦았음. 켜면 전체 구간을 검사해 그런 위치는 미확인으로 남고 봇이 직접 수색함. "
+                + "봇이 더 많이 수색하며 레이캐스트 비용이 약간 늘어남."
+        },
     };
 }

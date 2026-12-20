@@ -280,6 +280,16 @@ public class RepositionClass : BotComponentClassBase
     /// </summary>
     public bool ShallUse(Enemy enemy, EnemyList knownEnemies, out string reason)
     {
+        if (TacticAiGate.Blocks(Bot, enemy))
+        {
+            // SAIN-4.6 fork idea (Performance.SkipTacticsVsFarAI, default off): enemy is AI and no human near.
+            if (_session != null)
+            {
+                End("aiFarFromHuman");
+            }
+            reason = "aiFarFromHuman";
+            return false;
+        }
         Session s = _session;
         bool otherVisible = OtherEnemyVisible(enemy, knownEnemies);
         if (s != null)

@@ -1,98 +1,24 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using SAIN.Components.PlayerComponentSpace;
-using SAIN.Extensions;
-using SAIN.Models.PlayerData;
-using Unity.Collections;
-using Unity.Jobs;
+using SAIN.Models.Direction;
 using UnityEngine;
 
 namespace SAIN.Components.BotControllerSpace.Classes.Raycasts;
 
-public struct PlayerTickData(PlayerComponent inOwner)
-{
-    public readonly PlayerComponent currentOwner = inOwner;
-    public readonly string OwnerProfileId = inOwner.ProfileId;
-    public Vector3 OwnerViewPosition = inOwner.Transform.EyePosition;
-    public Vector3 OwnerPosition = inOwner.Position;
-    public Vector3 OwnerLookDirection = inOwner.LookDirection;
-
-    public List<OtherPlayerData> OtherPlayerData = [];
-    public NativeArray<PlayerDirectionData> OtherPlayerDirectionData = [];
-
-    public void Prepare(PlayerComponent Owner)
-    {
-        OwnerViewPosition = Owner.Transform.EyePosition;
-        OwnerPosition = Owner.Position;
-        OwnerLookDirection = Owner.LookDirection;
-
-        OtherPlayerData.Clear();
-        List<OtherPlayerData> OtherPlayers = Owner.OtherPlayersData.DataList;
-        OtherPlayerDirectionData = new NativeArray<PlayerDirectionData>(OtherPlayers.Count, Allocator.TempJob);
-        for (int j = 0; j < OtherPlayers.Count; j++)
-        {
-            OtherPlayerData otherPlayer = OtherPlayers[j];
-            OtherPlayerDirectionData[j] = otherPlayer.DistanceData.Data.GetUpdatedDirectionData(Owner, otherPlayer.OtherPlayerComponent);
-            OtherPlayerData.Add(otherPlayer);
-        }
-    }
-
-    public void Execute()
-    {
-        for (int i = 0; i < OtherPlayerDirectionData.Length; i++)
-        {
-            var data = OtherPlayerDirectionData[i];
-            data.MainDirectionData.Update(OwnerPosition);
-            data.MainDirectionData.UpdateDotProductAndCalcNormal(OwnerViewPosition, OwnerLookDirection);
-            OtherPlayerDirectionData[i] = data;
-        }
-    }
-
-    public void ReadData()
-    {
-        for (int i = 0; i < OtherPlayerDirectionData.Length; i++)
-        {
-            OtherPlayerData[i].DistanceData.SetPlayerDirectionData(OtherPlayerDirectionData[i]);
-        }
-        OtherPlayerData.Clear();
-        OtherPlayerDirectionData.Dispose();
-    }
-}
-
-public struct PlayerTickJob : IJobFor
-{
-    [ReadOnly]
-    public NativeArray<PlayerTickData> Input;
-
-    [WriteOnly]
-    public NativeArray<PlayerTickData> Output;
-
-    public void Execute(int index)
-    {
-        PlayerTickData Data = Input[index];
-        Data.Execute();
-        Output[index] = Data;
-    }
-
-    public void Dispose()
-    {
-        if (Input.IsCreated)
-        {
-            Input.Dispose();
-        }
-
-        if (Output.IsCreated)
-        {
-            Output.Dispose();
-        }
-    }
-}
-
+/// <summary>
+/// Keeps every player's distance/direction to every other player current (PlayerDistanceData: Position, Direction,
+/// DirectionNormal, Distance). Every ~2 frames it recomputes every pair and publishes the values in the same frame
+/// (the old job also made them visible in the frame it gathered them).
+/// This used to schedule a job over a managed-reference struct with per-cycle TempJob allocations; the work is a few
+/// hundred subtractions for a raid's player count, so it is a plain main-thread loop with no allocations
+/// (nothing native, nothing to dispose). The values are the same ones the job produced. The angle/dot-product fields the
+/// old job also filled had no readers anywhere and are gone.
+/// </summary>
 public class DirectionDataJob : BotManagerBase
 {
-    private JobHandle _PlayerTickJobHandle;
-    private PlayerTickJob _PlayerTickJob;
-    private readonly List<PlayerTickData> _playerTickData = [];
+    private bool _faultReported;
 
     public DirectionDataJob(BotManagerComponent botController)
         : base(botController)
@@ -105,63 +31,79 @@ public class DirectionDataJob : BotManagerBase
         yield return null;
         while (GameWorldComponent.Instance != null)
         {
-            var players = GameWorldComponent.Instance.PlayerTracker?.AlivePlayerArray;
+            HashSet<PlayerComponent> players = GameWorldComponent.Instance.PlayerTracker?.AlivePlayerArray;
             if (players == null || players.Count <= 1)
             {
                 yield return null;
                 continue;
             }
 
-            foreach (PlayerComponent playerComp in players)
+            // C# cannot yield inside a try that has a catch, so the update is its own guarded segment.
+            int owners = 0;
+            try
             {
-                if (playerComp != null && playerComp.OtherPlayersData != null)
-                {
-                    _playerTickData.Add(playerComp.GetPreparedTickData());
-                }
+                owners = UpdatePairs(players);
+            }
+            catch (Exception ex)
+            {
+                ReportFault(ex);
             }
 
-            int jobCount = _playerTickData.Count;
-            if (jobCount > 0)
+            if (owners > 0)
             {
-                _PlayerTickJob = new()
-                {
-                    Input = new NativeArray<PlayerTickData>(jobCount, Allocator.TempJob),
-                    Output = new NativeArray<PlayerTickData>(jobCount, Allocator.TempJob),
-                };
-                for (int i = 0; i < jobCount; i++)
-                {
-                    _PlayerTickJob.Input[i] = _playerTickData[i];
-                }
-
-                // schedule job and wait for next frame to read data
-                _PlayerTickJobHandle = _PlayerTickJob.Schedule(jobCount, new JobHandle());
-
+                // Same cadence as the old job (gather frame, then one more frame before the next cycle).
                 yield return null;
-
-                var handle = _PlayerTickJobHandle;
-                if (!handle.IsCompleted)
-                {
-                    handle.Complete();
-                }
-
-                _PlayerTickJobHandle = handle;
-
-                for (int i = 0; i < jobCount; i++)
-                {
-                    PlayerTickData data = _PlayerTickJob.Output[i];
-                    data.ReadData();
-                    data.currentOwner.SetTickData(data);
-                }
-                _PlayerTickJob.Dispose();
-                _playerTickData.Clear();
             }
             yield return null;
         }
     }
 
-    public void Dispose()
+    // Recomputes every (owner, other) pair, in the order the owners' OtherPlayersData lists hold them, and publishes it. Returns the owner count.
+    private int UpdatePairs(HashSet<PlayerComponent> players)
     {
-        _PlayerTickJobHandle.Complete();
-        _PlayerTickJob.Dispose();
+        int owners = 0;
+        foreach (PlayerComponent owner in players)
+        {
+            if (owner == null || owner.OtherPlayersData == null)
+            {
+                continue;
+            }
+
+            owners++;
+            Vector3 ownerPosition = owner.Position;
+            List<OtherPlayerData> others = owner.OtherPlayersData.DataList;
+            for (int i = 0; i < others.Count; i++)
+            {
+                OtherPlayerData other = others[i];
+                if (other == null || other.OtherPlayerComponent == null)
+                {
+                    continue;
+                }
+
+                Vector3 otherPosition = other.OtherPlayerComponent.Position;
+                PairDirectionMath pair = PairDirectionMath.Between(
+                    ownerPosition.x,
+                    ownerPosition.y,
+                    ownerPosition.z,
+                    otherPosition.x,
+                    otherPosition.y,
+                    otherPosition.z
+                );
+                other.DistanceData.Set(otherPosition, in pair);
+            }
+        }
+        return owners;
     }
+
+    // First fault per raid only; the full exception, never silent. The loop carries on next cycle.
+    private void ReportFault(Exception ex)
+    {
+        if (!_faultReported)
+        {
+            _faultReported = true;
+            Logger.LogWarning($"[SAIN] Player direction job threw - skipped, job keeps running: {ex}");
+        }
+    }
+
+    public void Dispose() { }
 }

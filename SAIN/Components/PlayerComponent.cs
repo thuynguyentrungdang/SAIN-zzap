@@ -89,7 +89,6 @@ public class PlayerComponent : MonoBehaviour, IDisposable, ISPlayer
     public Player Player { get; private set; }
 
     public PlayerMovementController CharacterController { get; private set; } = new();
-    public PlayerTickData PlayerTickData { get; private set; }
     public OtherPlayersData OtherPlayersData { get; private set; }
     public BodyPartsClass BodyParts { get; private set; }
     public PlayerSoundController SoundController { get; private set; }
@@ -261,19 +260,6 @@ public class PlayerComponent : MonoBehaviour, IDisposable, ISPlayer
         }
     }
 
-    public PlayerTickData GetPreparedTickData()
-    {
-        var data = PlayerTickData;
-        data.Prepare(this);
-        PlayerTickData = data;
-        return data;
-    }
-
-    public void SetTickData(PlayerTickData data)
-    {
-        PlayerTickData = data;
-    }
-
     public void RegisterFlyBy(PlayerComponent Source, Shot Bullet)
     {
         OnBulletFlyBy?.Invoke(Source, Bullet);
@@ -313,7 +299,6 @@ public class PlayerComponent : MonoBehaviour, IDisposable, ISPlayer
             ActivationClass = new PersonActiveClass();
 
             OtherPlayersData = new OtherPlayersData(this);
-            PlayerTickData = new PlayerTickData(this);
             BodyParts = new BodyPartsClass(this);
             Flashlight = new FlashLightClass(this);
             Equipment = new SAINEquipmentClass(this);

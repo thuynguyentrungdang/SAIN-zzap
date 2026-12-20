@@ -20,6 +20,7 @@ public class VisionRaycastJob : BotManagerBase
     private const float VISION_UPDATE_INTERVAL = 1f / 30f;
     private const float VISION_JOB_INTERVAL = 1f / 30f;
     private const int RAYCAST_CHECKS = 3;
+    private const int MIN_BATCH_CAPACITY = 128;
 
     private bool _disposed = false;
     private readonly List<Enemy> _enemies = [];
@@ -60,12 +61,23 @@ public class VisionRaycastJob : BotManagerBase
                         }
                         int totalRaycasts = totalParts * RAYCAST_CHECKS;
 
-                        _hits = new NativeArray<RaycastHit>(totalRaycasts, Allocator.TempJob);
-                        _commands = new NativeArray<RaycastCommand>(totalRaycasts, Allocator.TempJob);
+                        // No body parts means no commands and nothing to analyze (AnalyzeHits walks the same empty part lists).
+                        if (totalRaycasts > 0)
+                        {
+                            ReserveBatch(totalRaycasts);
+                            _batchCount = totalRaycasts;
+                            NativeArray<RaycastCommand> commands = _commands.GetSubArray(0, totalRaycasts);
+                            NativeArray<RaycastHit> hits = _hits.GetSubArray(0, totalRaycasts);
+                            // The persistent buffer holds last cycle's results; start from the same zeroed state a fresh TempJob array had.
+                            for (int i = 0; i < totalRaycasts; i++)
+                            {
+                                hits[i] = default;
+                            }
 
-                        CreateCommands(_commands, enemyCount);
-                        _handle = RaycastCommand.ScheduleBatch(_commands, _hits, 32);
-                        scheduled = true;
+                            CreateCommands(commands, enemyCount);
+                            _handle = RaycastCommand.ScheduleBatch(commands, hits, 32);
+                            scheduled = true;
+                        }
                     }
                 }
             }
@@ -85,7 +97,8 @@ public class VisionRaycastJob : BotManagerBase
                     _handle.Complete();
                     if (!_disposed)
                     {
-                        AnalyzeHits(_hits, _commands, enemyCount);
+                        // Only the used prefix of the persistent buffers holds this cycle's results.
+                        AnalyzeHits(_hits.GetSubArray(0, _batchCount), _commands.GetSubArray(0, _batchCount), enemyCount);
                     }
                 }
                 catch (Exception ex)
@@ -149,6 +162,7 @@ public class VisionRaycastJob : BotManagerBase
             _handle.Complete();
         }
         ReleaseBatch();
+        DisposeBuffers();
 
         _enemies.Clear();
         _colliderTypes.Clear();
@@ -156,11 +170,28 @@ public class VisionRaycastJob : BotManagerBase
     }
 
     private JobHandle _handle;
+    // Persistent, grow-only (power of two) buffers reused every cycle; only the first _batchCount entries are live.
+    // Freed in Dispose (BotJobsClass.Dispose, raid teardown).
     private NativeArray<RaycastHit> _hits;
     private NativeArray<RaycastCommand> _commands;
+    private int _batchCount;
     private readonly HashSet<string> _faultsReported = [];
 
-    // Completes the job and frees the TempJob arrays. Safe to call twice and after a partial setup.
+    // Makes sure the buffers hold at least `raycasts` entries. Only called with no job in flight (each cycle completes first).
+    private void ReserveBatch(int raycasts)
+    {
+        if (_commands.IsCreated && _hits.IsCreated && _commands.Length >= raycasts && _hits.Length >= raycasts)
+        {
+            return;
+        }
+
+        DisposeBuffers();
+        int capacity = Mathf.NextPowerOfTwo(Mathf.Max(raycasts, MIN_BATCH_CAPACITY));
+        _commands = new NativeArray<RaycastCommand>(capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+        _hits = new NativeArray<RaycastHit>(capacity, Allocator.Persistent);
+    }
+
+    // Completes the job. The buffers stay allocated for the next cycle. Safe to call twice and after a partial setup.
     private void ReleaseBatch()
     {
         try
@@ -171,6 +202,11 @@ public class VisionRaycastJob : BotManagerBase
         {
             ReportFault("release", ex);
         }
+        _batchCount = 0;
+    }
+
+    private void DisposeBuffers()
+    {
         if (_hits.IsCreated)
         {
             _hits.Dispose();

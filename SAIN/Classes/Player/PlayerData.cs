@@ -54,9 +54,8 @@ public class OtherPlayerLoSData
         }
 
         int count = _bodyPartColliders.Count;
-        RaycastCommands = new NativeArray<RaycastCommand>(count, Allocator.Persistent);
-        RaycastHits = new NativeArray<RaycastHit>(count, Allocator.Persistent);
 
+        // The native command/hit arrays are allocated on the first ScheduleRaycasts (nothing calls it today), not per player pair.
         RaycastArray = new BodyColliderLoSData[count];
         for (int i = 0; i < count; i++)
         {
@@ -71,17 +70,21 @@ public class OtherPlayerLoSData
 
         BodyPartColliders = [.. _bodyPartColliders];
 
-        Logger.LogDebug($"Found [{BodyPartColliders.Length}] Parts for [{player.name}]");
-
         _bodyPartColliders.Clear();
         _bodyPartColliderTypes.Clear();
     }
 
     public JobHandle ScheduleRaycasts(Vector3 origin, QueryParameters queryParams)
     {
+        int count = RaycastArray.Length;
+        if (!RaycastCommands.IsCreated || RaycastCommands.Length != count)
+        {
+            Dispose();
+            RaycastCommands = new NativeArray<RaycastCommand>(count, Allocator.Persistent);
+            RaycastHits = new NativeArray<RaycastHit>(count, Allocator.Persistent);
+        }
         var commands = RaycastCommands;
         var hits = RaycastHits;
-        int count = RaycastArray.Length;
         for (int i = 0; i < count; i++)
         {
             commands[i] = new RaycastCommand(origin, BodyPartColliders[i].Center - origin, queryParams, 1f);
@@ -94,6 +97,10 @@ public class OtherPlayerLoSData
 
     public void ReadLoSRaycastResults()
     {
+        if (!RaycastHits.IsCreated)
+        {
+            return;
+        }
         var resultsCache = RaycastArray;
         for (int i = 0; i < RaycastHits.Length; i++)
         {
@@ -109,6 +116,10 @@ public class OtherPlayerLoSData
 
     public void ReadVisionRaycastResults()
     {
+        if (!RaycastHits.IsCreated)
+        {
+            return;
+        }
         var resultsCache = RaycastArray;
         for (int i = 0; i < RaycastHits.Length; i++)
         {
@@ -124,6 +135,10 @@ public class OtherPlayerLoSData
 
     public void ReadShootRaycastResults()
     {
+        if (!RaycastHits.IsCreated)
+        {
+            return;
+        }
         var resultsCache = RaycastArray;
         for (int i = 0; i < RaycastHits.Length; i++)
         {
@@ -147,6 +162,9 @@ public class OtherPlayerLoSData
         {
             RaycastHits.Dispose();
         }
+        // The property copies share the freed buffer pointer; reset them so a second Dispose is a no-op.
+        RaycastCommands = default;
+        RaycastHits = default;
     }
 
     private static List<BodyPartCollider> _bodyPartColliders = [];

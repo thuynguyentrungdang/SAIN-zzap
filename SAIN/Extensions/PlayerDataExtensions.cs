@@ -83,20 +83,6 @@ public static class PlayerDataExtensions
         return playerVelocityData;
     }
 
-    public static PlayerDirectionData GetUpdatedDirectionData(
-        this PlayerDirectionData data,
-        PlayerComponent Owner,
-        PlayerComponent OtherPlayer
-    )
-    {
-        var Transform = Owner.Transform;
-        data.OwnerPosition = Transform.Position;
-        data.OwnerLookDirection = Transform.LookDirection;
-        data.OwnerViewPosition = Transform.EyePosition;
-        data.MainDirectionData.Position = OtherPlayer.Position;
-        return data;
-    }
-
     public static PlayerNavData Update(this PlayerNavData playerNavData, Vector3 playerPosition, bool isAI)
     {
         float time = Time.time;
